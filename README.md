@@ -6,7 +6,7 @@ Precedent tracks a sales deal from the first conversation to the next decision. 
 
 After setup, open **Nexora Enterprise Platform Deal**. Its timeline includes five interactions with four stakeholders. Review the risks and recommended actions, then log another interaction and compare the analysis.
 
-The [competitor profiles](backend/app/intelligence/competitor_service.py) and [market events](backend/app/intelligence/market_events_service.py) come from sample data stored in the repository. The [risk analyst](backend/app/agents/risk_analyst.py) and [next-action agent](backend/app/agents/next_best_action.py) apply rules to deal information. No live market feed or model key is required for the demo.
+The [competitor profiles](backend/app/intelligence/competitor_service.py) and [market events](backend/app/intelligence/market_events_service.py) come from sample data stored in the repository. The [deal intelligence aggregator](backend/app/intelligence/deal_intelligence.py) combines them into a 0–100 `intelligence_score` external pressure brief served by [the intelligence route](backend/app/routes/intelligence.py) and resolved in [DealPage](frontend/src/pages/DealPage.jsx) via [intelligence helpers](frontend/src/utils/intelligence.js). The [risk analyst](backend/app/agents/risk_analyst.py) and [next-action agent](backend/app/agents/next_best_action.py) apply rules to deal information and return prioritized `merged_recommendations`. No live market feed or model key is required for the demo.
 
 ## Run locally
 
@@ -49,18 +49,29 @@ The optional [Hindsight integration](memory/hindsight_client.py) can send intera
 | List or create deals | `GET /deals` · `POST /deal` |
 | Read or update a deal | `GET /deal/{deal_id}` · `PATCH /deal/{deal_id}` |
 | Add an interaction or view history | `POST /interaction` · `GET /timeline/{deal_id}` |
-| Get a deal brief | `GET /intelligence/brief/{deal_id}` |
-| List agents or run an analysis | `GET /agents/agents` · `POST /agents/analyze` |
+| Get a deal brief (including `intelligence_score`) | `GET /intelligence/brief/{deal_id}` |
+| List agents or run an analysis (`merged_recommendations`) | `GET /agents/agents` · `POST /agents/analyze` |
 
 ## Development checks
 
-With the backend environment active, run the deal and analysis tests from the repository root.
+With the backend environment active, run the deal, intelligence route, and agent tests from the repository root.
 
 ```bash
 python -m pip install pytest
 python -m pytest -q tests/test_deals.py tests/test_phase34.py
 ```
 
-The [memory tests](tests/test_memory.py) also require the optional Hindsight client. Run `npm run lint` and `npm run build` from `frontend/` to check the dashboard.
+The [memory tests](tests/test_memory.py) also require the optional Hindsight client.
+
+Run the frontend unit tests (using Node's built-in test runner on [intelligence.test.js](frontend/src/utils/intelligence.test.js)), lint, and build from `frontend/`:
+
+```bash
+cd frontend
+npm test
+npm run lint
+npm run build
+```
+
+`npm test` (or `node --test src/utils/intelligence.test.js`) runs without installing `node_modules`; `npm run lint` and `npm run build` require `npm ci`.
 
 This repository is a fork of [Pranav-173/Precedent](https://github.com/Pranav-173/Precedent).
