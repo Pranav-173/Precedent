@@ -11,6 +11,8 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from backend.app.intelligence.competitor_service import competitor_service
 from backend.app.intelligence.market_events_service import market_events_service
@@ -18,6 +20,7 @@ from backend.app.intelligence.deal_intelligence import deal_intelligence_aggrega
 from backend.app.agents.risk_analyst import RiskAnalystAgent
 from backend.app.agents.next_best_action import NextBestActionAgent
 from backend.app.agents.orchestrator import orchestrator
+from backend.app.routes.phase34_router import register_phase34_routes
 
 
 # ── Phase 3: Intelligence Engine ──────────────────────────────────────────
@@ -115,6 +118,31 @@ class TestDealIntelligenceAggregator:
             deal_value=10_000, risk_level="HIGH"
         )
         assert high.intelligence_score > low.intelligence_score
+
+    def test_sample_nexora_brief_score(self):
+        brief = deal_intelligence_aggregator.build_brief(
+            deal_id=1,
+            deal_title="Nexora Enterprise Platform Deal",
+            customer_name="Nexora Technologies",
+            customer_industry="Enterprise Software",
+            deal_stage="Negotiation",
+            deal_value=2_400_000.0,
+            risk_level="MEDIUM",
+        )
+        assert brief.intelligence_score == 98
+        assert brief.to_dict()["intelligence_score"] == 98
+
+    def test_score_clamped_to_100(self):
+        brief = deal_intelligence_aggregator.build_brief(
+            deal_id=4,
+            deal_title="Max Pressure Deal",
+            customer_name="Nexora Technologies",
+            customer_industry="Enterprise Software",
+            deal_stage="Negotiation",
+            deal_value=2_400_000.0,
+            risk_level="HIGH",
+        )
+        assert brief.intelligence_score == 100
 
 
 # ── Phase 4: AI Agents ────────────────────────────────────────────────────
@@ -238,4 +266,76 @@ class TestOrchestrator:
         )
         priorities = [r["priority"] for r in result["merged_recommendations"]]
         order = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
+        assert [order[p] for p in priorities] == sorted([order[p] for p in priorities])
+
+
+class TestPhase34Routes:
+    @staticmethod
+    def _client():
+        app = FastAPI()
+        register_phase34_routes(app)
+        return TestClient(app)
+
+    def test_intelligence_brief_route_returns_intelligence_score(self):
+        with self._client() as client:
+            resp = client.get(
+                "/intelligence/brief/1",
+                params={
+                    "deal_id": 1,
+                    "deal_title": "Nexora Enterprise Platform Deal",
+                    "customer_name": "Nexora Technologies",
+                    "customer_industry": "Enterprise Software",
+                    "deal_stage": "Negotiation",
+                    "deal_value": 2_400_000,
+                    "risk_level": "MEDIUM",
+                },
+            )
+        assert resp.status_code == 200
+        payload = resp.json()
+        assert payload["intelligence_score"] == 98
+        assert "external_pressure_score" not in payload
+        assert "pressure_score" not in payload
+        assert isinstance(payload["competitor_signals"], list)
+        assert isinstance(payload["market_events"], list)
+
+    def test_agents_analyze_route_returns_score_and_sorted_merged_recommendations(self):
+        with self._client() as client:
+            resp = client.post(
+                "/agents/analyze",
+                json={
+                    "deal_id": 1,
+                    "deal_title": "Nexora Enterprise Platform Deal",
+                    "customer_name": "Nexora Technologies",
+                    "customer_industry": "Enterprise Software",
+                    "deal_stage": "Negotiation",
+                    "deal_value": 2_400_000,
+                    "risk_level": "MEDIUM",
+                    "interactions": [
+                        {
+                            "id": 1,
+                            "type": "call",
+                            "summary": "Pricing pushback",
+                            "sentiment": "negative",
+                            "strategy": "Offer phased rollout",
+                            "outcome": "failed",
+                            "stakeholder_id": 0,
+                        }
+                    ],
+                    "stakeholders": [
+                        {
+                            "id": 1,
+                            "name": "Alex Chen",
+                            "role": "CTO",
+                            "concern": "security",
+                        }
+                    ],
+                },
+            )
+        assert resp.status_code == 200
+        payload = resp.json()
+        assert payload["intelligence_score"] == 98
+        assert payload["intelligence_brief"]["intelligence_score"] == 98
+        assert len(payload["merged_recommendations"]) >= 1
+        order = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
+        priorities = [r["priority"] for r in payload["merged_recommendations"]]
         assert [order[p] for p in priorities] == sorted([order[p] for p in priorities])

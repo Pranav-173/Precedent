@@ -7,6 +7,10 @@ import {
   getIntelligenceBrief,
   getTimeline,
 } from "../api";
+import {
+  extractRecommendations,
+  resolveExternalPressureScore,
+} from "../utils/intelligence";
 
 const TYPE_OPTIONS = [
   { value: "call", label: "Call" },
@@ -77,28 +81,6 @@ function scoreTone(score) {
   if (value >= 50) return "dp-score-mid";
 
   return "dp-score-low";
-}
-
-function extractRecommendations(analysis) {
-  const recommendations = [];
-
-  if (Array.isArray(analysis?.recommendations)) {
-    recommendations.push(...analysis.recommendations);
-  }
-
-  if (Array.isArray(analysis?.agent_results)) {
-    analysis.agent_results.forEach((agent) => {
-      if (Array.isArray(agent?.recommendations)) {
-        recommendations.push(...agent.recommendations);
-      }
-    });
-  }
-
-  if (Array.isArray(analysis?.actions)) {
-    recommendations.push(...analysis.actions);
-  }
-
-  return recommendations;
 }
 
 function normalizeList(value) {
@@ -295,11 +277,7 @@ export default function DealPage() {
   const keyRisks = normalizeList(intelligence?.key_risks);
   const keyOpportunities = normalizeList(intelligence?.key_opportunities);
 
-  const externalPressure = Number(
-    intelligence?.external_pressure_score ??
-      intelligence?.pressure_score ??
-      0
-  );
+  const externalPressure = resolveExternalPressureScore(intelligence);
 
   if (loading) {
     return (
