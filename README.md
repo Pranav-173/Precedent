@@ -54,14 +54,12 @@ The optional [Hindsight integration](memory/hindsight_client.py) can send intera
 
 ## Development checks
 
-With the backend environment active, run the deal, intelligence route, and agent tests from the repository root.
+With the backend environment active, run all three backend test suites ([test_deals.py](tests/test_deals.py), [test_phase34.py](tests/test_phase34.py), and [test_memory.py](tests/test_memory.py)) offline from the repository root. The memory tests mock the optional Hindsight client and do not require `hindsight-client` to be installed.
 
 ```bash
 python -m pip install pytest
-python -m pytest -q tests/test_deals.py tests/test_phase34.py
+python -m pytest -q tests/test_deals.py tests/test_phase34.py tests/test_memory.py
 ```
-
-The [memory tests](tests/test_memory.py) also require the optional Hindsight client.
 
 Run the frontend unit tests (using Node's built-in test runner on [intelligence.test.js](frontend/src/utils/intelligence.test.js)), lint, and build from `frontend/`:
 
