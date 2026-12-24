@@ -6,9 +6,8 @@ function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [apiStatus, setApiStatus] = useState("testing");
   const [latency, setLatency] = useState(null);
-  const [healthData, setHealthData] = useState(null);
   const [terminalLogs, setTerminalLogs] = useState([]);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [autoRefresh] = useState(true);
 
   const addLog = (endpoint, status, data, timeMs) => {
     const timeStr = new Date().toLocaleTimeString();
@@ -36,7 +35,6 @@ function App() {
       }
       const data = await response.json();
       setLatency(duration);
-      setHealthData(data);
       setApiStatus("online");
       addLog(endpoint, "200 OK", data, duration);
     } catch (err) {

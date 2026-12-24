@@ -1,468 +1,75 @@
 # Precedent
 
-### Persistent-Memory AI Sales Strategist
+Precedent tracks a sales deal from the first conversation to the next decision. The React dashboard shows the deal stage, stakeholders and interaction history. The FastAPI backend uses that history to flag risks and suggest a next step.
 
-Precedent is an AI-powered sales strategist that helps sales teams make better decisions by **remembering the history of a deal, understanding its current state, and using that context to recommend what to do next**.
+## Try the sample deal
 
-Unlike conventional AI assistants that treat each interaction as an isolated conversation, Precedent is designed around **persistent deal memory** — allowing it to retain relevant context across interactions and use previous deal history when generating recommendations.
+After setup, open **Nexora Enterprise Platform Deal**. Its timeline includes five interactions with four stakeholders. Review the risks and recommended actions, then log another interaction and compare the analysis.
 
-Built for **HackWithHyderabad 3.0**.
+The [competitor profiles](backend/app/intelligence/competitor_service.py) and [market events](backend/app/intelligence/market_events_service.py) come from sample data stored in the repository. The [deal intelligence aggregator](backend/app/intelligence/deal_intelligence.py) combines them into a 0–100 `intelligence_score` external pressure brief served by [the intelligence route](backend/app/routes/intelligence.py) and resolved in [DealPage](frontend/src/pages/DealPage.jsx) via [intelligence helpers](frontend/src/utils/intelligence.js). The [risk analyst](backend/app/agents/risk_analyst.py) and [next-action agent](backend/app/agents/next_best_action.py) apply rules to deal information and return prioritized `merged_recommendations`. No live market feed or model key is required for the demo.
 
----
+## Run locally
 
-## Why Precedent?
+Use Python 3.11, Node.js 22.12 or newer, and npm. The commands below use Bash. Start in the repository root so the default SQLite database resolves to `backend/precedent.db`.
 
-Sales teams often have the information they need, but it is scattered across conversations, notes, meetings, stakeholders, and previous interactions.
-
-This creates a common problem:
-
-> **Every new interaction can feel like starting from scratch.**
-
-Precedent addresses this by maintaining a persistent understanding of each deal.
-
-It can track:
-
-* Deal stage and health
-* Stakeholders
-* Previous interactions
-* Customer objections
-* Deal history
-* Risks and signals
-* Relevant context from earlier conversations
-
-This context can then be used to provide **more informed and explainable next-action recommendations**.
-
----
-
-## Core Concept
-
-Precedent follows a continuous intelligence loop:
-
-```mermaid
-flowchart TD
-    A["DEAL<br/>ACTIVITY"]
-    B["RETAIN<br/>Store Context"]
-    C["RECALL<br/>Relevant<br/>Deal Memory"]
-    D["REASON<br/>Understand<br/>Deal State"]
-    E["RECOMMEND<br/>Next Action"]
-    F["LEARN<br/>New Deal<br/>Context"]
-
-    A --> B
-    B --> C
-    C --> D
-    D --> E
-    E --> F
-    F --> A
-```
-
-The goal is to turn historical deal information into **actionable sales intelligence** rather than simply generating another chatbot response.
-
----
-
-# Features
-
-## Deal Management
-
-Precedent provides a structured deal-management layer for tracking sales opportunities.
-
-Each deal can contain:
-
-* Deal name
-* Sales stage
-* Deal score
-* Risk level
-* Stakeholders
-* Interaction history
-* Timeline
-
-Supported stages:
-
-```text
-Prospecting
-    ↓
-Discovery
-    ↓
-Proposal
-    ↓
-Negotiation
-    ↓
-Closed Won / Closed Lost
-```
-
----
-
-## Persistent Deal Memory
-
-Precedent is designed around persistent memory rather than isolated conversations.
-
-Relevant information from previous interactions can be retained and recalled when it becomes useful again.
-
-This enables scenarios such as:
-
-```text
-Interaction #1
-Customer raises pricing objection
-        ↓
-Memory stores objection + context
-        ↓
-Interaction #2
-Customer discusses implementation
-        ↓
-Previous pricing context is recalled
-        ↓
-AI recommendation considers both interactions
-```
-
-The Phase 2 memory layer uses **Hindsight**.
-
----
-
-## AI Sales Strategy
-
-The AI layer is designed to reason over deal context and help answer questions such as:
-
-* What should the salesperson do next?
-* What risks are emerging in this deal?
-* Which previous interactions are relevant?
-* What objections have already appeared?
-* What should be addressed before moving the deal forward?
-* Why is a particular action being recommended?
-
-The objective is not simply to generate text, but to provide **context-aware sales decisions grounded in deal history**.
-
----
-
-## Explainable Recommendations
-
-Recommendations should be grounded in information already associated with the deal.
-
-Instead of:
-
-> "Follow up with the customer."
-
-Precedent aims toward recommendations such as:
-
-> "Follow up with the procurement stakeholder because the pricing objection raised during the previous negotiation has not yet been resolved."
-
-This makes the recommendation more useful and easier for a salesperson to trust.
-
----
-
-# Architecture
-
-```mermaid
-flowchart TD
-    A["Frontend<br/>React + Vite + Tailwind"]
-    B["FastAPI API<br/>Deal & Interaction Management"]
-
-    C["Deal Database<br/>SQLAlchemy + SQLite"]
-    D["AI Agent Layer<br/>Google ADK"]
-    E["Memory Layer<br/>Hindsight"]
-
-    A --> B
-    B --> C
-    B --> D
-    D --> E
-```
-
-### Technology Stack
-
-| Layer              | Technology       |
-| ------------------ | ---------------- |
-| Frontend           | React 18         |
-| Build Tool         | Vite             |
-| Styling            | Tailwind CSS 3   |
-| Routing            | react-router-dom |
-| Backend            | Python 3.10+     |
-| API                | FastAPI          |
-| ORM                | SQLAlchemy       |
-| Database           | SQLite           |
-| AI Agent Framework | Google ADK       |
-| Persistent Memory  | Hindsight        |
-
----
-
-# Project Structure
-
-```text
-Precedent/
-│
-├── backend/
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── models.py
-│   │   ├── routes/
-│   │   └── seed.py
-│   │
-│   ├── tests/
-│   ├── requirements.txt
-│   └── precedent.db
-│
-├── frontend/
-│   ├── src/
-│   ├── public/
-│   ├── package.json
-│   └── vite.config.*
-│
-├── docs/
-│   └── architecture.md
-│
-├── .env.example
-└── README.md
-```
-
-> The exact structure may evolve as the AI and memory layers are expanded.
-
----
-
-# Getting Started
-
-## Prerequisites
-
-Make sure you have:
-
-* Python 3.10+
-* Node.js 18+
-* npm
-
----
-
-## 1. Clone the repository
+### 1. Start the API
 
 ```bash
-git clone <repository-url>
-cd Precedent
-```
-
----
-
-# 2. Backend Setup
-
-From the repository root:
-
-```bash
-pip install -r backend/requirements.txt
-```
-
-Start the FastAPI development server:
-
-```bash
-uvicorn backend.app.main:app --reload --port 8000
-```
-
-The API will be available at:
-
-```text
-http://localhost:8000
-```
-
-FastAPI's interactive API documentation will be available at:
-
-```text
-http://localhost:8000/docs
-```
-
-The SQLite database is created automatically on first startup.
-
----
-
-## 3. Seed Demo Data
-
-To create the demo **Nexora Technologies** deal:
-
-```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
 python -m backend.app.seed
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-To reset and recreate the demo data:
+The [seed script](backend/app/seed.py) creates the tables and skips the sample deal if Nexora Technologies already exists. Skip the seed command for an empty database. Check the [health endpoint](http://127.0.0.1:8000/health) or browse the [API documentation](http://127.0.0.1:8000/docs).
 
-```bash
-python -m backend.app.seed --reset
-```
+### 2. Start the dashboard
 
----
-
-# 4. Frontend Setup
-
-Open a new terminal:
+Open a second terminal at the repository root.
 
 ```bash
 cd frontend
-npm install
-```
-
-Start the development server:
-
-```bash
+npm ci
 npm run dev
 ```
 
-The frontend will normally be available at:
+Open [localhost:5173](http://localhost:5173). The [frontend client](frontend/src/api.js) connects to `http://127.0.0.1:8000` by default. Set `VITE_API_URL` in `frontend/.env.local` before starting Vite if the API runs elsewhere.
 
-```text
-http://localhost:5173
-```
+## Where the data lives
 
-For a production build:
+[SQLAlchemy models](backend/app/models/db_models.py) store customers, deals, stakeholders and interactions in SQLite. Set `DATABASE_URL` before seeding and starting the API to use another SQLite file.
+
+The optional [Hindsight integration](memory/hindsight_client.py) can send interaction data to an external service. Use sample data for the demo. To enable the integration, install `hindsight-client` and configure `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_ID` and, if needed, `HINDSIGHT_BASE_URL` in a private root `.env` file. The [interaction route](backend/app/routes/interactions.py) logs a warning if the memory service is unavailable.
+
+## API guide
+
+| Task | Routes |
+| --- | --- |
+| List or create deals | `GET /deals` · `POST /deal` |
+| Read or update a deal | `GET /deal/{deal_id}` · `PATCH /deal/{deal_id}` |
+| Add an interaction or view history | `POST /interaction` · `GET /timeline/{deal_id}` |
+| Get a deal brief (including `intelligence_score`) | `GET /intelligence/brief/{deal_id}` |
+| List agents or run an analysis (`merged_recommendations`) | `GET /agents/agents` · `POST /agents/analyze` |
+
+## Development checks
+
+With the backend environment active, run all three backend test suites ([test_deals.py](tests/test_deals.py), [test_phase34.py](tests/test_phase34.py), and [test_memory.py](tests/test_memory.py)) offline from the repository root. The memory tests mock the optional Hindsight client and do not require `hindsight-client` to be installed.
 
 ```bash
+python -m pip install pytest
+python -m pytest -q tests/test_deals.py tests/test_phase34.py tests/test_memory.py
+```
+
+Run the frontend unit tests (using Node's built-in test runner on [intelligence.test.js](frontend/src/utils/intelligence.test.js)), lint, and build from `frontend/`:
+
+```bash
+cd frontend
+npm test
+npm run lint
 npm run build
 ```
 
----
+`npm test` (or `node --test src/utils/intelligence.test.js`) runs without installing `node_modules`; `npm run lint` and `npm run build` require `npm ci`.
 
-# Environment Variables
-
-Copy the example environment file:
-
-```bash
-cp .env.example .env
-```
-
-For the frontend, `VITE_API_URL` can be configured in:
-
-```text
-frontend/.env.local
-```
-
-Example:
-
-```env
-VITE_API_URL=http://localhost:8000
-```
-
-Additional environment variables required by the AI/memory layers should be configured according to the project's environment configuration.
-
----
-
-# API
-
-## Health Check
-
-```http
-GET /health
-```
-
-Checks whether the backend is running.
-
-## List Deals
-
-```http
-GET /deals
-```
-
-Returns all available deals.
-
-## Create Deal
-
-```http
-POST /deal
-```
-
-Creates a new deal.
-
-## Get Deal
-
-```http
-GET /deal/{id}
-```
-
-Returns deal details, stakeholders, and interaction count.
-
-## Update Deal
-
-```http
-PATCH /deal/{id}
-```
-
-Updates deal attributes such as:
-
-* Stage
-* Score
-* Risk
-
-## Log Interaction
-
-```http
-POST /interaction
-```
-
-Adds a new interaction to a deal.
-
-## Deal Timeline
-
-```http
-GET /timeline/{id}
-```
-
-Returns the interaction timeline for a deal, newest first.
-
----
-
-# Testing
-
-Run the Phase 1 deal-management tests with:
-
-```bash
-pytest tests/test_deals.py -v
-```
-
-For the complete test suite:
-
-```bash
-pytest -v
-```
-
----
-
-# Development Roadmap
-
-### Phase 1 — Deal Management
-
-* [x] Deal creation
-* [x] Deal retrieval
-* [x] Deal updates
-* [x] Stakeholder tracking
-* [x] Interaction logging
-* [x] Deal timeline
-* [x] Deal scoring and risk tracking
-* [x] SQLite persistence
-* [x] Backend tests
-
-### Phase 2 — Persistent AI Memory
-
-* [x/→] Hindsight integration
-* [x/→] Persistent deal context
-* [x/→] Context retrieval
-* [x/→] AI agent integration
-* [x/→] Context-aware recommendations
-
-### Future Intelligence
-
-* [ ] Competitive intelligence
-* [ ] Automated deal-risk detection
-* [ ] Recommendation explanations
-* [ ] Historical pattern analysis
-* [ ] Multi-deal intelligence
-* [ ] More advanced sales forecasting
-* [ ] Production-grade persistent storage
-
----
-
-# What Makes Precedent Different?
-
-Traditional CRM systems primarily answer:
-
-> **"What happened to this deal?"**
-
-Generic AI assistants primarily answer:
-
-> **"What should I say or do right now?"**
-
-Precedent aims to answer:
-
-> **"Given everything that has happened in this deal, what should I do next — and why?"**
-
-That distinction is the foundation of Precedent.
-
----
+This repository is a fork of [Pranav-173/Precedent](https://github.com/Pranav-173/Precedent).
