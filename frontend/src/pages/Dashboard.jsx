@@ -10,21 +10,31 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const load = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await api.getDeals();
-      setDeals(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const data = await api.getDeals();
+        if (!cancelled) {
+          setDeals(data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
     load();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleCreated = (deal) => {
