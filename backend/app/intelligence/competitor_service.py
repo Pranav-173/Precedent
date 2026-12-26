@@ -154,6 +154,11 @@ _COMPETITOR_DB: dict[str, CompetitorProfile] = {
 }
 
 
+def _industry_parts(label: str) -> tuple[str, ...]:
+    """Normalize labels such as 'CRM / SaaS' without matching partial words."""
+    return tuple(" ".join(part.casefold().split()) for part in label.split("/") if part.strip())
+
+
 class CompetitorIntelligenceService:
     """
     Resolves competitor profiles and signals relative to a deal's industry.
@@ -172,16 +177,24 @@ class CompetitorIntelligenceService:
         competitors: Optional[List[str]] = None,
     ) -> List[CompetitorSignal]:
         """
-        Return all high-relevance competitor signals.
-
-        If `competitors` is supplied, limit to that list.
-        Otherwise return all signals across every tracked competitor.
+        Match a full industry label or one component, then apply the optional
+        competitor list. Keep the general feed for blank or unknown industries.
         """
-        target_names = competitors if competitors else list(_COMPETITOR_DB.keys())
+        industry = _industry_parts(customer_industry or "")
+        matches = set()
+        if industry:
+            for name, profile in _COMPETITOR_DB.items():
+                parts = _industry_parts(profile.industry)
+                if industry == parts or (len(industry) == 1 and industry[0] in parts):
+                    matches.add(name)
+
+        # Match profiles before collecting signals. A known industry can have
+        # no signals, and a caller's explicit competitor list can exclude it.
+        target_names = self.all_competitors() if competitors is None else competitors
         signals: List[CompetitorSignal] = []
         for name in target_names:
-            profile = _COMPETITOR_DB.get(name)
-            if profile:
+            profile = self.get_profile(name)
+            if profile and (not matches or name in matches):
                 signals.extend(profile.signals)
         return sorted(signals, key=lambda s: {"HIGH": 0, "MEDIUM": 1, "LOW": 2}[s.impact])
 
