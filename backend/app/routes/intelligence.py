@@ -140,8 +140,9 @@ def get_competitor(name: str):
 )
 def get_signals(industry: Optional[str] = Query(None, description="Customer industry for relevance filtering")):
     """
-    Returns competitor signals relevant to a given industry context.
-    Returns all signals if no industry provided.
+    Match a full industry label (CRM / SaaS) or a component (SaaS).
+    Missing and unknown industries return the general feed. A matching
+    industry without signals returns an empty list.
     """
     signals = competitor_service.signals_for_deal(customer_industry=industry)
     return [

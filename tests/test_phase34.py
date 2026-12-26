@@ -10,7 +10,6 @@ import os
 # Ensure backend is on path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -49,6 +48,16 @@ class TestCompetitorService:
         impact_order = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
         orders = [impact_order[i] for i in impacts]
         assert orders == sorted(orders)
+
+    def test_industry_filter_intersects_the_requested_competitors(self):
+        signals = competitor_service.signals_for_deal
+        assert [s.name for s in signals("  mArKeTinG  ")] == ["HubSpot"]
+        assert [s.name for s in signals("CRM/SMB")] == ["Pipedrive"]
+        assert signals("SaaS", ["HubSpot"]) == []
+        assert signals(None, []) == []
+        assert signals("CRM") == signals(None)
+        assert signals("Unknown sector") == signals(None)
+        assert signals("   ") == signals(None)
 
     def test_threats_summary_structure(self):
         summary = competitor_service.threats_summary("enterprise")
@@ -275,6 +284,18 @@ class TestPhase34Routes:
         app = FastAPI()
         register_phase34_routes(app)
         return TestClient(app)
+
+    def test_signals_route_filters_by_industry_even_for_profiles_without_signals(self):
+        with self._client() as client:
+            for industry, expected in [
+                ("CRM / SaaS", ["SalesForce", "SalesForce"]),
+                ("CRM / Marketing", ["HubSpot"]),
+                ("CRM / SMB", ["Pipedrive"]),
+                ("CRM / SMB-Mid Market", []),
+            ]:
+                response = client.get("/intelligence/signals", params={"industry": industry})
+                assert response.status_code == 200
+                assert [s["competitor"] for s in response.json()] == expected
 
     def test_intelligence_brief_route_returns_intelligence_score(self):
         with self._client() as client:
