@@ -8,7 +8,7 @@ import {
   getTimeline,
 } from "../api";
 import {
-  extractRecommendations,
+  recommendationsForTimeline,
   resolveExternalPressureScore,
 } from "../utils/intelligence";
 
@@ -211,6 +211,8 @@ export default function DealPage() {
         outcome: interactionForm.outcome || null,
       });
 
+      setAnalysis(null);
+      setAnalysisError(null);
       const [freshTimeline, freshDeal] = await Promise.all([
         getTimeline(id),
         getDeal(id),
@@ -256,7 +258,7 @@ export default function DealPage() {
       ]);
 
       setIntelligence(brief);
-      setAnalysis(agentResult);
+      setAnalysis({ timeline, result: agentResult });
     } catch (err) {
       setAnalysisError(err.message || "Unable to analyze this deal.");
     } finally {
@@ -265,8 +267,8 @@ export default function DealPage() {
   };
 
   const recommendations = useMemo(
-    () => extractRecommendations(analysis),
-    [analysis]
+    () => recommendationsForTimeline(analysis, timeline),
+    [analysis, timeline]
   );
 
   const competitorSignals = normalizeList(

@@ -2,8 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   extractRecommendations,
+  recommendationsForTimeline,
   resolveExternalPressureScore,
 } from "./intelligence.js";
+
+test("a new timeline hides stale recommendations even when analysis finishes late", () => {
+  const oldTimeline = [{ outcome: "failed" }];
+  const refreshed = [{ outcome: "worked" }, ...oldTimeline];
+  const actions = [{ action: "Revisit the failed strategy" }];
+  const response = { timeline: oldTimeline, result: { merged_recommendations: actions } };
+  assert.deepEqual(recommendationsForTimeline(null, oldTimeline), []);
+  assert.deepEqual(recommendationsForTimeline(response, oldTimeline), actions);
+  assert.deepEqual(recommendationsForTimeline(response, refreshed), []);
+});
 
 test("resolveExternalPressureScore reads backend intelligence_score", () => {
   assert.equal(resolveExternalPressureScore({ intelligence_score: 98 }), 98);
