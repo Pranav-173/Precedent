@@ -2,9 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   extractRecommendations,
+  matchesDealRoute,
   recommendationsForTimeline,
   resolveExternalPressureScore,
 } from "./intelligence.js";
+
+test("only accept the requested deal and its own interactions", () => {
+  const first = { id: 1 }, second = { id: 2 };
+  assert.equal(matchesDealRoute("2", second, []), true);
+  assert.equal(matchesDealRoute("2", second, [{ deal_id: 2 }]), true);
+  assert.equal(matchesDealRoute("2", first, [{ deal_id: 1 }]), false);
+  assert.equal(matchesDealRoute("2", second, [{ deal_id: 2 }, { deal_id: 1 }]), false);
+  assert.equal(matchesDealRoute("2", second, [null]), false);
+  assert.equal(matchesDealRoute("2", null, []), false);
+  assert.equal(matchesDealRoute("2", second, null), false);
+  assert.equal(matchesDealRoute("2e0", second, []), false);
+});
 
 test("a new timeline hides stale recommendations even when analysis finishes late", () => {
   const oldTimeline = [{ outcome: "failed" }];
