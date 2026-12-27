@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ..agents.orchestrator import orchestrator
+from ..models.schemas import RequiredText
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -30,7 +31,7 @@ class StakeholderInput(BaseModel):
 class InteractionInput(BaseModel):
     id: int
     type: str
-    summary: str
+    summary: RequiredText
     sentiment: str = "neutral"
     strategy: Optional[str] = None
     outcome: Optional[str] = None
@@ -40,8 +41,8 @@ class InteractionInput(BaseModel):
 
 class AnalysisRequest(BaseModel):
     deal_id: int
-    deal_title: str
-    customer_name: str
+    deal_title: RequiredText
+    customer_name: RequiredText
     customer_industry: Optional[str] = None
     deal_stage: str = "Prospecting"
     deal_value: float = Field(default=0.0, ge=0, allow_inf_nan=False)
