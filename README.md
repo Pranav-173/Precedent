@@ -68,15 +68,24 @@ python -m pip install pytest
 python -m pytest -q tests/test_deals.py tests/test_phase34.py tests/test_memory.py
 ```
 
-Run the frontend unit tests (using Node's built-in test runner on [intelligence.test.js](frontend/src/utils/intelligence.test.js)), lint, and build from `frontend/`:
+The frontend unit tests cover [deal lists](frontend/src/utils/deals.test.js) and [intelligence](frontend/src/utils/intelligence.test.js). Start in the repository root.
 
 ```bash
 cd frontend
+npm ci
 npm test
 npm run lint
 npm run build
 ```
 
-`npm test` (or `node --test src/utils/intelligence.test.js`) runs without installing `node_modules`; `npm run lint` and `npm run build` require `npm ci`.
+`npm test` also runs without installing dependencies.
+
+After a default build, the optional [Chromium check](tests/browser_deals.py) verifies that a late list response keeps a new deal visible and that repeated page retries recover the intelligence brief. It serves the built files and simulates the API inside the test. From the repository root, run the following in a development environment.
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python tests/browser_deals.py
+```
 
 This repository is a fork of [Pranav-173/Precedent](https://github.com/Pranav-173/Precedent).

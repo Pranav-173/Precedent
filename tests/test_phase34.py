@@ -349,6 +349,23 @@ class TestPhase34Routes:
                 analysis = client.post("/agents/analyze", json=dict(deal, deal_id=1))
                 assert brief.status_code == analysis.status_code == status
 
+    def test_analysis_and_briefs_validate_required_text(self):
+        fields = {"deal_title": " Renewal ", "customer_name": " Acme ",
+                  "deal_value": 1000, "deal_stage": "Proposal", "risk_level": "MEDIUM"}
+        with self._client() as client:
+            for field in ("deal_title", "customer_name"):
+                invalid = {**fields, field: " \t  "}
+                assert client.get("/intelligence/brief/1", params=invalid).status_code == 422
+                assert client.post("/agents/analyze", json=dict(invalid, deal_id=1)).status_code == 422
+            interaction = {"id": 1, "type": "note", "summary": "  \n"}
+            response = client.post("/agents/analyze", json=dict(
+                fields, deal_id=1, interactions=[interaction],
+            ))
+            assert response.status_code == 422
+            brief = client.get("/intelligence/brief/1", params=fields).json()
+            assert brief["deal_title"] == "Renewal"
+            assert brief["customer_name"] == "Acme"
+
     def test_market_events_by_stage_and_impact(self):
         with self._client() as client:
             def ids(**params):

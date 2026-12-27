@@ -18,13 +18,18 @@ export default function AddInteractionForm({ deal, onAdded }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    const summary = form.summary.trim();
+    if (!summary) {
+      setError("Add a short interaction summary first.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const payload = {
         deal_id: deal.id,
         type: form.type,
-        summary: form.summary,
+        summary,
         sentiment: form.sentiment,
         strategy: form.strategy || null,
         outcome: form.outcome || null,

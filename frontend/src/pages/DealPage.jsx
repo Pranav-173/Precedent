@@ -111,6 +111,7 @@ function DealWorkspace({ id }) {
   const [analysis, setAnalysis] = useState(null);
 
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [intelligenceLoading, setIntelligenceLoading] = useState(false);
   const [analysisLoading, setAnalysisLoading] = useState(false);
 
@@ -122,31 +123,6 @@ function DealWorkspace({ id }) {
   const [interactionSubmitting, setInteractionSubmitting] = useState(false);
   const [refreshingInteraction, setRefreshingInteraction] = useState(false);
   const [interactionMessage, setInteractionMessage] = useState(null);
-
-  const loadDeal = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const [dealData, timelineData] = await Promise.all([
-        getDeal(id),
-        getTimeline(id),
-      ]);
-
-      if (!matchesDealRoute(id, dealData, timelineData)) {
-        throw new Error("The returned deal or timeline does not match this page.");
-      }
-      setDeal(dealData);
-      setTimeline(timelineData);
-
-      return dealData;
-    } catch (err) {
-      setError(err.message || "Unable to load deal.");
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
 
   const loadIntelligence = useCallback(async (dealData) => {
     if (!dealData) return;
@@ -170,14 +146,25 @@ function DealWorkspace({ id }) {
     let cancelled = false;
 
     async function load() {
+      setLoading(true);
+      setError(null);
       try {
-        const dealData = await loadDeal();
-
-        if (!cancelled && dealData) {
-          await loadIntelligence(dealData);
+        const [dealData, timelineData] = await Promise.all([
+          getDeal(id),
+          getTimeline(id),
+        ]);
+        if (cancelled) return;
+        if (!matchesDealRoute(id, dealData, timelineData)) {
+          throw new Error("The returned deal or timeline does not match this page.");
         }
-      } catch {
-        // Error state is already handled by loadDeal.
+        setDeal(dealData);
+        setTimeline(timelineData);
+        setLoading(false);
+        await loadIntelligence(dealData);
+      } catch (err) {
+        if (cancelled) return;
+        setError(err.message || "Unable to load deal.");
+        setLoading(false);
       }
     }
 
@@ -186,7 +173,7 @@ function DealWorkspace({ id }) {
     return () => {
       cancelled = true;
     };
-  }, [loadDeal, loadIntelligence]);
+  }, [id, loadAttempt, loadIntelligence]);
 
   const handleInteractionChange = (event) => {
     const { name, value } = event.target;
@@ -335,7 +322,10 @@ function DealWorkspace({ id }) {
           <div className="dp-error-card">
             <h1>Unable to load deal</h1>
             <p>{error || "The requested deal could not be found."}</p>
-            <button className="dp-button dp-button-primary" onClick={loadDeal}>
+            <button
+              className="dp-button dp-button-primary"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+            >
               Retry
             </button>
           </div>
