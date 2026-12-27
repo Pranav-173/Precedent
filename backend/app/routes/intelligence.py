@@ -171,7 +171,8 @@ def get_market_events(
 ):
     """
     Returns market events (funding, regulation, trends, M&A) filtered
-    by industry relevance and minimum impact score.
+    by deal stage, industry relevance and minimum impact score.
+    Omit the stage for all stages. Unknown stages return no events.
     """
     events = market_events_service.events_for_deal(
         industry=industry, stage=stage, min_impact=min_impact
@@ -201,14 +202,14 @@ def get_deal_intelligence_brief(
     deal_title: str = Query(...),
     customer_name: str = Query(...),
     deal_stage: str = Query(...),
-    deal_value: float = Query(...),
+    deal_value: float = Query(..., ge=0, allow_inf_nan=False),
     risk_level: str = Query(...),
     customer_industry: Optional[str] = Query(None),
 ):
     """
     Generates a full intelligence brief for a deal by aggregating:
     - Competitor signals ranked by impact
-    - Market events filtered by industry
+    - Market events filtered by stage and industry
     - Synthesised key risks and opportunities
     - Overall intelligence pressure score (0-100)
     """
