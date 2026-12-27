@@ -110,20 +110,18 @@ class AgentOrchestrator:
         Merges recommendations from all agents, deduplicating by action text
         and sorting HIGH → MEDIUM → LOW.
         """
-        seen_actions: set[str] = set()
-        merged: List[Recommendation] = []
-
+        priorities = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
+        by_action: dict[str, Recommendation] = {}
         for result in results:
             for rec in result.recommendations:
-                # Simple dedup: skip if action text already seen
-                key = rec.action[:60].lower().strip()
-                if key not in seen_actions:
-                    seen_actions.add(key)
-                    merged.append(rec)
+                key = rec.action.strip().casefold()
+                existing = by_action.get(key)
+                if existing is None or priorities[rec.priority] < priorities[existing.priority]:
+                    by_action[key] = rec
 
         return sorted(
-            merged,
-            key=lambda r: ({"HIGH": 0, "MEDIUM": 1, "LOW": 2}[r.priority], r.effort),
+            by_action.values(),
+            key=lambda r: (priorities[r.priority], r.effort),
         )
 
 

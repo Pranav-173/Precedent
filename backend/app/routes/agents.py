@@ -7,6 +7,7 @@ All routes are NEW — this file does not modify any Phase 1/2 routes.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -34,6 +35,7 @@ class InteractionInput(BaseModel):
     strategy: Optional[str] = None
     outcome: Optional[str] = None
     stakeholder_id: Optional[int] = None
+    occurred_at: Optional[datetime] = None
 
 
 class AnalysisRequest(BaseModel):
@@ -44,7 +46,10 @@ class AnalysisRequest(BaseModel):
     deal_stage: str = "Prospecting"
     deal_value: float = Field(default=0.0, ge=0)
     risk_level: str = "MEDIUM"
-    interactions: List[InteractionInput] = Field(default_factory=list)
+    interactions: List[InteractionInput] = Field(
+        default_factory=list,
+        description="Newest first, as returned by the timeline. Fully dated entries are sorted by time.",
+    )
     stakeholders: List[StakeholderInput] = Field(default_factory=list)
 
 
@@ -97,6 +102,15 @@ def analyze_deal(payload: AnalysisRequest):
     if payload.risk_level not in {"LOW", "MEDIUM", "HIGH"}:
         raise HTTPException(status_code=422, detail="risk_level must be LOW, MEDIUM, or HIGH")
 
+    interactions = payload.interactions
+    if interactions and all(item.occurred_at is not None for item in interactions):
+        # SQLite returns naive UTC datetimes. API clients can also send offsets.
+        def by_time(item):
+            stamp = item.occurred_at
+            return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+
+        interactions = sorted(interactions, key=by_time, reverse=True)
+
     result = orchestrator.run(
         deal_id=payload.deal_id,
         deal_title=payload.deal_title,
@@ -105,7 +119,7 @@ def analyze_deal(payload: AnalysisRequest):
         deal_stage=payload.deal_stage,
         deal_value=payload.deal_value,
         risk_level=payload.risk_level,
-        interactions=[i.model_dump() for i in payload.interactions],
+        interactions=[i.model_dump() for i in interactions],
         stakeholders=[s.model_dump() for s in payload.stakeholders],
     )
     return result

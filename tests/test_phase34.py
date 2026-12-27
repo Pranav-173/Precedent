@@ -6,6 +6,7 @@ Tests are self-contained and do not require a running DB or external APIs.
 
 import sys
 import os
+from dataclasses import replace
 
 # Ensure backend is on path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -211,6 +212,28 @@ class TestRiskAnalystAgent:
 
 
 class TestNextBestActionAgent:
+    def test_uses_only_the_latest_outcome_in_a_newest_first_timeline(self):
+        agent = NextBestActionAgent()
+        older = {"id": 2, "outcome": "failed", "strategy": "Old strategy"}
+        for outcome in ("worked", "neutral", None):
+            latest = {"id": 3, "outcome": outcome}
+            result = agent.analyze(_make_context(interactions=[latest, older]))
+            assert not any("failed strategy" in r.action for r in result.recommendations)
+
+        for strategy in ("Current strategy", None, "  "):
+            latest = {"id": 3, "outcome": "failed", "strategy": strategy}
+            result = agent.analyze(_make_context(interactions=[latest, older]))
+            actions = [r.action for r in result.recommendations if "failed strategy" in r.action]
+            assert len(actions) == 1
+            assert ("Current strategy" if strategy == "Current strategy" else "previous approach") in actions[0]
+
+    def test_open_stages_still_advance(self):
+        agent = NextBestActionAgent()
+        for stage, target in [("Prospecting", "Discovery"), ("Discovery", "Proposal"),
+                              ("Proposal", "Negotiation"), ("Negotiation", "Closed Won")]:
+            result = agent.analyze(_make_context(stage=stage))
+            assert target in result.recommendations[0].expected_impact
+
     def test_returns_agent_result(self):
         agent = NextBestActionAgent()
         result = agent.analyze(_make_context())
@@ -238,6 +261,18 @@ class TestNextBestActionAgent:
 
 
 class TestOrchestrator:
+    def test_merge_uses_full_action_and_preserves_the_highest_priority(self):
+        result = NextBestActionAgent().analyze(_make_context())
+        prefix = "Schedule a review with the customer's procurement team to discuss "
+        first = replace(result.recommendations[0], action=prefix + "the invoice", priority="LOW")
+        second = replace(first, action=prefix + "the deadline", priority="MEDIUM")
+        duplicate = replace(first, action=" " + first.action.upper() + " ", priority="HIGH")
+        merged = orchestrator._merge_recommendations([
+            replace(result, recommendations=[first, second]),
+            replace(result, recommendations=[duplicate]),
+        ])
+        assert merged == [duplicate, second]
+
     def test_orchestrator_runs_all_agents(self):
         result = orchestrator.run(
             deal_id=99,
@@ -284,6 +319,53 @@ class TestPhase34Routes:
         app = FastAPI()
         register_phase34_routes(app)
         return TestClient(app)
+
+    def test_closed_deals_keep_their_outcome_and_offer_post_close_actions(self):
+        with self._client() as client:
+            for stage, keyword in [("Closed Won", "kickoff"), ("Closed Lost", "post-mortem")]:
+                response = client.post("/agents/analyze", json={
+                    "deal_id": 1, "deal_title": "Example", "customer_name": "Example",
+                    "deal_stage": stage,
+                })
+                assert response.status_code == 200
+                result = response.json()
+                actions = result["merged_recommendations"]
+                assert len(actions) == 1
+                assert keyword in actions[0]["action"].lower()
+                assert "stage" not in actions[0]["expected_impact"].lower()
+                for agent in result["agent_results"]:
+                    assert "next stage" not in agent["situation_assessment"].lower()
+                    assert "early-stage" not in agent["situation_assessment"].lower()
+
+    def test_dated_interactions_use_chronology_even_when_sent_out_of_order(self):
+        earlier = {"type": "call", "id": 9, "summary": "Trial", "outcome": "failed",
+                   "strategy": "Trial", "occurred_at": "2026-01-02T10:00:00+05:30"}
+        later = {"type": "call", "id": 3, "summary": "Demo", "outcome": "worked",
+                 "occurred_at": "2026-01-02T05:00:00Z"}
+        with self._client() as client:
+            for timeline in ([earlier, later], [later, earlier]):
+                response = client.post("/agents/analyze", json={
+                    "deal_id": 1, "deal_title": "Example", "customer_name": "Example",
+                    "interactions": timeline,
+                })
+                assert response.status_code == 200
+                assert not any("failed strategy" in r["action"]
+                               for r in response.json()["merged_recommendations"])
+
+    def test_distinct_long_concerns_survive_the_agent_api(self):
+        prefix = "Does your platform integrate natively with "
+        with self._client() as client:
+            response = client.post("/agents/analyze", json={
+                "deal_id": 1, "deal_title": "Example", "customer_name": "Example",
+                "stakeholders": [
+                    {"id": i, "name": "Sam", "role": role, "concern": prefix + tool}
+                    for i, role, tool in [(1, "Support", "Zendesk"), (2, "Finance", "QuickBooks")]
+                ],
+            })
+        assert response.status_code == 200
+        actions = [r["action"] for r in response.json()["merged_recommendations"]]
+        assert any("Zendesk" in a for a in actions)
+        assert any("QuickBooks" in a for a in actions)
 
     def test_signals_route_filters_by_industry_even_for_profiles_without_signals(self):
         with self._client() as client:

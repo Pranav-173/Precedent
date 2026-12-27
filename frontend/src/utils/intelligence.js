@@ -32,6 +32,13 @@ export function resolveExternalPressureScore(intelligence) {
   return 0;
 }
 
+// Each timeline refresh replaces the array. A slow analysis response still
+// belongs to the snapshot sent with its request, even after a new entry.
+export function recommendationsForTimeline(analysis, timeline) {
+  if (!analysis || analysis.timeline !== timeline) return [];
+  return extractRecommendations(analysis.result);
+}
+
 /**
  * Extract prioritized recommendations from an agent analysis response.
  *

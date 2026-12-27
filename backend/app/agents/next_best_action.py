@@ -15,31 +15,37 @@ from .base_agent import BaseAgent, AgentResult, Recommendation
 # Stage progression map — what actions drive deals forward at each stage
 _STAGE_PLAYBOOK: dict[str, dict] = {
     "Prospecting": {
+        "next_stage": "Discovery",
         "primary_goal": "Qualify and establish interest",
         "next_step": "Book a discovery call to qualify BANT (Budget, Authority, Need, Timeline)",
         "recommended_assets": ["Cold email sequence", "Case study in their industry", "ROI calculator"],
     },
     "Discovery": {
+        "next_stage": "Proposal",
         "primary_goal": "Understand pain, map stakeholders, confirm budget",
         "next_step": "Deliver a tailored discovery summary and proposed solution outline",
         "recommended_assets": ["Discovery recap document", "Stakeholder map", "Competitor comparison"],
     },
     "Proposal": {
+        "next_stage": "Negotiation",
         "primary_goal": "Present value, differentiate, and secure verbal commitment",
         "next_step": "Send proposal with clear ROI narrative and a mutual action plan",
         "recommended_assets": ["Custom proposal deck", "ROI model", "Reference customers"],
     },
     "Negotiation": {
+        "next_stage": "Closed Won",
         "primary_goal": "Resolve commercial objections and get legal/procurement aligned",
         "next_step": "Identify all remaining blockers and build a concession trade list",
         "recommended_assets": ["Negotiation concession guide", "Legal pre-approval checklist"],
     },
     "Closed Won": {
+        "impact": "Gives the customer a clear onboarding plan and a named contact.",
         "primary_goal": "Ensure smooth handoff to CS and set up for expansion",
         "next_step": "Schedule kickoff and introduce the Customer Success team",
         "recommended_assets": ["Customer success plan", "Onboarding timeline"],
     },
     "Closed Lost": {
+        "impact": "Records why the deal was lost and what to change in future proposals.",
         "primary_goal": "Learn from the loss and protect relationship for future",
         "next_step": "Conduct a deal post-mortem and log key learnings in memory",
         "recommended_assets": ["Loss analysis template"],
@@ -76,6 +82,8 @@ class NextBestActionAgent(BaseAgent):
         warnings: List[str] = []
 
         # ── Primary next-best-action from stage playbook ─────────────
+        next_stage = playbook.get("next_stage")
+        impact = f"Progresses deal toward '{next_stage}' stage." if next_stage else playbook["impact"]
         recs.append(
             Recommendation(
                 action=playbook["next_step"],
@@ -86,21 +94,31 @@ class NextBestActionAgent(BaseAgent):
                 priority="HIGH",
                 category="process",
                 effort="MEDIUM",
-                expected_impact=f"Progresses deal toward '{self._next_stage(stage)}' stage.",
+                expected_impact=impact,
             )
         )
 
-        # ── Interaction-based actions ────────────────────────────────
-        last_interaction = interactions[-1] if interactions else None
-        days_since_last = None
+        if not next_stage:
+            return AgentResult(
+                agent_name=self.name,
+                deal_id=deal_id,
+                summary=f"Deal '{deal_title}' is {stage}. {playbook['next_step']}.",
+                situation_assessment=playbook["primary_goal"] + ".",
+                recommendations=recs,
+                risks_identified=risks,
+                opportunities_identified=opportunities,
+                confidence="HIGH",
+            )
 
-        if last_interaction:
-            failed_outcomes = [i for i in interactions if i.get("outcome") == "failed"]
-            if failed_outcomes:
-                last_failed = failed_outcomes[-1]
+        # ── Interaction-based actions ────────────────────────────────
+        if interactions:
+            # The timeline is newest first. Older failed attempts are history.
+            latest = interactions[0]
+            if latest.get("outcome") == "failed":
+                strategy = (latest.get("strategy") or "").strip() or "previous approach"
                 recs.append(
                     Recommendation(
-                        action=f"Follow up on failed strategy: '{last_failed.get('strategy', 'previous approach')}'",
+                        action=f"Follow up on failed strategy: '{strategy}'",
                         rationale=(
                             "Last interaction outcome was marked 'failed'. "
                             "Revisiting with a different angle prevents deal stagnation."
@@ -209,14 +227,6 @@ class NextBestActionAgent(BaseAgent):
             confidence=confidence,
             warnings=warnings,
         )
-
-    def _next_stage(self, stage: str) -> str:
-        stages = list(_STAGE_PLAYBOOK.keys())
-        try:
-            idx = stages.index(stage)
-            return stages[min(idx + 1, len(stages) - 1)]
-        except ValueError:
-            return "next stage"
 
     def _build_assessment(
         self,
