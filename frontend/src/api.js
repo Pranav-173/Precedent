@@ -105,6 +105,7 @@ export async function analyzeDeal(deal, timeline = []) {
         sentiment: interaction.sentiment || "neutral",
         strategy: interaction.strategy || "",
         outcome: interaction.outcome || "neutral",
+        occurred_at: interaction.occurred_at || null,
         stakeholder_id:
           interaction.stakeholder_id == null
             ? 0

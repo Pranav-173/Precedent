@@ -52,6 +52,8 @@ The optional [Hindsight integration](memory/hindsight_client.py) can send intera
 | Get a deal brief (including `intelligence_score`) | `GET /intelligence/brief/{deal_id}` |
 | List agents or run an analysis (`merged_recommendations`) | `GET /agents/agents` · `POST /agents/analyze` |
 
+For analysis, send interactions newest first as returned by the timeline. If every interaction has an `occurred_at` timestamp, the API orders them by time and treats timestamps without an offset as UTC. Only the latest outcome can trigger a failed-strategy follow-up. Won deals get onboarding guidance and lost deals get a retrospective. Both retain their risk history.
+
 ## Development checks
 
 With the backend environment active, run all three backend test suites ([test_deals.py](tests/test_deals.py), [test_phase34.py](tests/test_phase34.py), and [test_memory.py](tests/test_memory.py)) offline from the repository root. The memory tests mock the optional Hindsight client and do not require `hindsight-client` to be installed.
