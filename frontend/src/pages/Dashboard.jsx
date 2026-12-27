@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { mergeDeals } from "../utils/deals";
 import DealCard from "../components/DealCard";
 import NewDealForm from "../components/NewDealForm";
 import Spinner from "../components/Spinner";
@@ -17,7 +18,8 @@ export default function Dashboard() {
       try {
         const data = await api.getDeals();
         if (!cancelled) {
-          setDeals(data);
+          // A creation can finish while the initial list is still in flight.
+          setDeals((created) => mergeDeals(created, data));
         }
       } catch (err) {
         if (!cancelled) {
@@ -38,7 +40,7 @@ export default function Dashboard() {
   }, []);
 
   const handleCreated = (deal) => {
-    setDeals((prev) => [deal, ...prev]);
+    setDeals((prev) => mergeDeals([deal], prev));
   };
 
   return (
@@ -62,7 +64,7 @@ export default function Dashboard() {
         </p>
       )}
 
-      {!loading && (
+      {deals.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {deals.map((d) => (
             <DealCard key={d.id} deal={d} />

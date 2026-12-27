@@ -1,12 +1,14 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated, Optional, List
 from datetime import datetime
+
+RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 # ── Customer ──────────────────────────────────────────────────────────────────
 
 class CustomerCreate(BaseModel):
-    name: str
+    name: RequiredText
     industry: Optional[str] = None
     website: Optional[str] = None
 
@@ -24,9 +26,9 @@ class CustomerRead(BaseModel):
 # ── Deal ──────────────────────────────────────────────────────────────────────
 
 class DealCreate(BaseModel):
-    customer_name: str
+    customer_name: RequiredText
     customer_industry: Optional[str] = None
-    title: str
+    title: RequiredText
     value: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     stage: str = "Prospecting"
     deal_score: int = Field(default=50, ge=0, le=100)
@@ -93,7 +95,7 @@ class InteractionCreate(BaseModel):
     deal_id: int
     stakeholder_id: Optional[int] = None
     type: str  # call / meeting / email / note
-    summary: str
+    summary: RequiredText
     sentiment: str = "neutral"  # positive / neutral / negative
     strategy: Optional[str] = None
     outcome: Optional[str] = None  # worked / failed / neutral
