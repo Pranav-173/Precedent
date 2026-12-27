@@ -7,7 +7,7 @@ changes, industry news) that are relevant to an active deal's context.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Optional
 
@@ -19,7 +19,8 @@ class MarketEvent:
     category: str       # "funding" | "regulation" | "ma" | "trend" | "threat"
     summary: str
     detail: str
-    relevance_tags: List[str]   # industries / stages / keywords
+    relevance_tags: List[str]   # industries / keywords
+    stages: tuple[str, ...]     # deal stages where this sample signal applies
     impact_score: int           # 1-10
     published_at: str           # ISO date string
     source: str
@@ -31,6 +32,7 @@ class MarketEvent:
 _MARKET_EVENTS: List[MarketEvent] = [
     MarketEvent(
         event_id="EVT-001",
+        stages=("Prospecting", "Discovery", "Proposal"),
         title="$2.3B Series D raised by AI-native CRM startup 'Vela'",
         category="funding",
         summary=(
@@ -49,6 +51,7 @@ _MARKET_EVENTS: List[MarketEvent] = [
     ),
     MarketEvent(
         event_id="EVT-002",
+        stages=("Discovery", "Proposal", "Negotiation", "Closed Won"),
         title="EU AI Act enforcement begins — sales AI tools under scrutiny",
         category="regulation",
         summary=(
@@ -68,6 +71,7 @@ _MARKET_EVENTS: List[MarketEvent] = [
     ),
     MarketEvent(
         event_id="EVT-003",
+        stages=("Prospecting", "Discovery", "Closed Won"),
         title="Gartner: 65 % of B2B sales orgs to adopt AI deal coaching by 2027",
         category="trend",
         summary=(
@@ -86,6 +90,7 @@ _MARKET_EVENTS: List[MarketEvent] = [
     ),
     MarketEvent(
         event_id="EVT-004",
+        stages=("Prospecting", "Proposal", "Negotiation", "Closed Lost"),
         title="Microsoft acquires ConversationAI — deep Outlook + Teams CRM hooks",
         category="ma",
         summary=(
@@ -104,6 +109,7 @@ _MARKET_EVENTS: List[MarketEvent] = [
     ),
     MarketEvent(
         event_id="EVT-005",
+        stages=("Discovery", "Negotiation", "Closed Won"),
         title="Data privacy regulation tightens in India — DPDP Act penalties active",
         category="regulation",
         summary=(
@@ -121,6 +127,7 @@ _MARKET_EVENTS: List[MarketEvent] = [
     ),
     MarketEvent(
         event_id="EVT-006",
+        stages=("Proposal", "Negotiation", "Closed Lost"),
         title="Slowdown in enterprise SaaS spending in Q3 2026",
         category="trend",
         summary=(
@@ -152,12 +159,15 @@ class MarketEventsService:
         min_impact: int = 5,
     ) -> List[MarketEvent]:
         """
-        Filter events relevant to a deal by industry tag and minimum impact score.
-        If no industry supplied, returns all events above impact threshold.
+        Filter by deal stage, industry and minimum impact. High-impact signals
+        can cross industries but must still be relevant to the requested stage.
         """
+        stage_key = " ".join((stage or "").split()).casefold()
         results = []
         for event in _MARKET_EVENTS:
             if event.impact_score < min_impact:
+                continue
+            if stage_key and not any(stage_key == name.casefold() for name in event.stages):
                 continue
             if industry:
                 industry_lower = industry.lower()

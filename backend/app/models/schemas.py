@@ -27,7 +27,7 @@ class DealCreate(BaseModel):
     customer_name: str
     customer_industry: Optional[str] = None
     title: str
-    value: float = 0.0
+    value: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     stage: str = "Prospecting"
     deal_score: int = Field(default=50, ge=0, le=100)
     risk_level: str = "MEDIUM"

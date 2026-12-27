@@ -49,10 +49,15 @@ The optional [Hindsight integration](memory/hindsight_client.py) can send intera
 | List or create deals | `GET /deals` · `POST /deal` |
 | Read or update a deal | `GET /deal/{deal_id}` · `PATCH /deal/{deal_id}` |
 | Add an interaction or view history | `POST /interaction` · `GET /timeline/{deal_id}` |
+| Filter sample market events | `GET /intelligence/market-events?stage=Negotiation&industry=SaaS&min_impact=5` |
 | Get a deal brief (including `intelligence_score`) | `GET /intelligence/brief/{deal_id}` |
 | List agents or run an analysis (`merged_recommendations`) | `GET /agents/agents` · `POST /agents/analyze` |
 
 For analysis, send interactions newest first as returned by the timeline. If every interaction has an `occurred_at` timestamp, the API orders them by time and treats timestamps without an offset as UTC. Only the latest outcome can trigger a failed-strategy follow-up. Won deals get onboarding guidance and lost deals get a retrospective. Both retain their risk history.
+
+Deal values must be finite and nonnegative. Once an interaction is saved, **Retry refresh** only reloads the deal and its timeline. It never submits the interaction again.
+
+Each sample event lists the stages where it applies. For example, a funding announcement helps with prospecting, while budget delays matter in negotiation. The same filter applies to event searches, deal briefs and analysis. Stage names ignore case and extra spaces. Omit `stage` to include all stages. An unknown stage returns no events.
 
 ## Development checks
 

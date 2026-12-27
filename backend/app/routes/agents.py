@@ -44,7 +44,7 @@ class AnalysisRequest(BaseModel):
     customer_name: str
     customer_industry: Optional[str] = None
     deal_stage: str = "Prospecting"
-    deal_value: float = Field(default=0.0, ge=0)
+    deal_value: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     risk_level: str = "MEDIUM"
     interactions: List[InteractionInput] = Field(
         default_factory=list,
