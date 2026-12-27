@@ -8,6 +8,7 @@ import {
   getTimeline,
 } from "../api";
 import {
+  matchesDealRoute,
   recommendationsForTimeline,
   resolveExternalPressureScore,
 } from "../utils/intelligence";
@@ -97,7 +98,12 @@ function normalizeList(value) {
 
 export default function DealPage() {
   const { id } = useParams();
+  // Each route owns its draft and async state. Late reads or writes from
+  // the previous route can only update the unmounted workspace.
+  return <DealWorkspace key={id} id={id} />;
+}
 
+function DealWorkspace({ id }) {
   const [deal, setDeal] = useState(null);
   const [timeline, setTimeline] = useState([]);
 
@@ -127,8 +133,11 @@ export default function DealPage() {
         getTimeline(id),
       ]);
 
+      if (!matchesDealRoute(id, dealData, timelineData)) {
+        throw new Error("The returned deal or timeline does not match this page.");
+      }
       setDeal(dealData);
-      setTimeline(Array.isArray(timelineData) ? timelineData : []);
+      setTimeline(timelineData);
 
       return dealData;
     } catch (err) {
@@ -196,7 +205,7 @@ export default function DealPage() {
         getTimeline(id),
         getDeal(id),
       ]);
-      if (!Array.isArray(freshTimeline) || !freshDeal) throw new Error("Invalid deal data");
+      if (!matchesDealRoute(id, freshDeal, freshTimeline)) throw new Error("Invalid deal data");
       setTimeline(freshTimeline);
       setDeal(freshDeal);
       setInteractionMessage({ type: "success", text: "Interaction saved." });
@@ -216,6 +225,11 @@ export default function DealPage() {
     event.preventDefault();
     if (interactionSubmitting || refreshingInteraction) return;
 
+    if (!matchesDealRoute(id, deal, timeline)) {
+      setInteractionMessage({ type: "error", text: "Reload this deal before adding a note." });
+      return;
+    }
+
     if (!interactionForm.summary.trim()) {
       setInteractionMessage({
         type: "error",
@@ -230,7 +244,7 @@ export default function DealPage() {
     let saved;
     try {
       saved = await createInteraction({
-        deal_id: Number(id),
+        deal_id: deal.id,
         stakeholder_id: null,
         type: interactionForm.type,
         summary: interactionForm.summary.trim(),

@@ -1,3 +1,11 @@
+// Route parameters are strings. The API returns numeric IDs on both the
+// deal and every timeline entry, including freshly saved interactions.
+export function matchesDealRoute(routeId, deal, timeline) {
+  return Number.isSafeInteger(deal?.id) && deal.id > 0 &&
+    /^\d+$/.test(routeId) && Number(routeId) === deal.id &&
+    Array.isArray(timeline) && timeline.every(row => row?.deal_id === deal.id);
+}
+
 /**
  * Resolve the 0-100 external pressure score from a deal intelligence brief.
  *
