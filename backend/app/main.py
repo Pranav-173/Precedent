@@ -1,10 +1,14 @@
 # pyrefly: ignore [missing-import]
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from math import isfinite
 from pathlib import Path
 import sys
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
@@ -41,6 +45,17 @@ app = FastAPI(
     redoc_url="/redoc",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, exc: RequestValidationError):
+    # A valid JSON number such as 1e309 can overflow to inf during parsing.
+    # Pydantic echoes rejected inputs, but JSONResponse cannot encode inf or NaN.
+    detail = jsonable_encoder(
+        exc.errors(),
+        custom_encoder={float: lambda value: value if isfinite(value) else str(value)},
+    )
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 # CORS Middleware

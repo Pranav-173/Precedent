@@ -67,6 +67,23 @@ def test_health(client):
 
 # ── Deal CRUD ──────────────────────────────────────────────────────────────────
 
+@pytest.mark.parametrize("number", ["1e309", "-1e309", "NaN", "Infinity"])
+def test_nonfinite_numbers_return_serializable_validation_errors(client, number):
+    # Use raw JSON so the HTTP client does not round or reject the input first.
+    for path, field, prefix in [
+        ("/deal", "value", '{"customer_name":"Acme","title":"Pilot","value":'),
+        ("/agents/analyze", "deal_value",
+         '{"customer_name":"Acme","deal_title":"Pilot","deal_id":1,"deal_value":'),
+    ]:
+        response = client.post(path, content=prefix + number + "}",
+                               headers={"Content-Type": "application/json"})
+        assert response.status_code == 422
+        error = response.json()["detail"][0]
+        assert error["loc"] == ["body", field]
+        assert error["type"] == "finite_number"
+    assert client.get("/deals").json() == []
+
+
 def test_create_deal(client):
     resp = create_sample_deal(client)
     assert resp.status_code == 201
