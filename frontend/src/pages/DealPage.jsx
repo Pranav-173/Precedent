@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatMoney } from "../utils/deals";
 import { Link, useParams } from "react-router-dom";
 import {
   analyzeDeal,
@@ -39,16 +40,6 @@ const OUTCOME_OPTIONS = [
   { value: "failed", label: "Failed" },
   { value: "neutral", label: "Neutral" },
 ];
-
-function formatMoney(value) {
-  const number = Number(value || 0);
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(number);
-}
 
 function formatDate(value) {
   if (!value) return "—";
@@ -124,21 +115,24 @@ function DealWorkspace({ id }) {
   const [refreshingInteraction, setRefreshingInteraction] = useState(false);
   const [interactionMessage, setInteractionMessage] = useState(null);
 
+  const latestBrief = useRef(0);
   const loadIntelligence = useCallback(async (dealData) => {
     if (!dealData) return;
 
+    const request = ++latestBrief.current;
     setIntelligenceLoading(true);
     setIntelligenceError(null);
 
     try {
       const result = await getIntelligenceBrief(dealData);
-      setIntelligence(result);
+      if (request === latestBrief.current) setIntelligence(result);
     } catch (err) {
+      if (request !== latestBrief.current) return;
       setIntelligenceError(
         err.message || "Unable to load deal intelligence."
       );
     } finally {
-      setIntelligenceLoading(false);
+      if (request === latestBrief.current) setIntelligenceLoading(false);
     }
   }, []);
 
@@ -267,12 +261,11 @@ function DealWorkspace({ id }) {
     setAnalysisError(null);
 
     try {
-      const [brief, agentResult] = await Promise.all([
-        getIntelligenceBrief(deal),
+      const [, agentResult] = await Promise.all([
+        loadIntelligence(deal),
         analyzeDeal(deal, timeline),
       ]);
 
-      setIntelligence(brief);
       setAnalysis({ timeline, result: agentResult });
     } catch (err) {
       setAnalysisError(err.message || "Unable to analyze this deal.");

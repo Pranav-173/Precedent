@@ -89,7 +89,7 @@ def get_timeline(deal_id: int, db: Session = Depends(get_db)):
     interactions = (
         db.query(Interaction)
         .filter(Interaction.deal_id == deal_id)
-        .order_by(Interaction.occurred_at.desc())
+        .order_by(Interaction.occurred_at.desc(), Interaction.id.desc())
         .all()
     )
     return interactions

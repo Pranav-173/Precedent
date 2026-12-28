@@ -108,7 +108,8 @@ def analyze_deal(payload: AnalysisRequest):
         # SQLite returns naive UTC datetimes. API clients can also send offsets.
         def by_time(item):
             stamp = item.occurred_at
-            return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+            instant = stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+            return instant, item.id
 
         interactions = sorted(interactions, key=by_time, reverse=True)
 

@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeDeals } from "./deals.js";
+import { formatMoney, mergeDeals } from "./deals.js";
+
+test("deal values stay readable in dollars and cents", () => {
+  assert.equal(formatMoney(0), "$0");
+  assert.equal(formatMoney(0.05), "$0.05");
+  assert.equal(formatMoney(10000), "$10,000");
+  assert.equal(formatMoney(1500000), "$1,500,000");
+});
 
 test("a delayed list keeps all deals created since the request began", () => {
   const existing = { id: 1 };
