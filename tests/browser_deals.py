@@ -1,0 +1,73 @@
+"""Optional Chromium checks for the production build, using only local fixtures."""
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+ORIGIN = "http://127.0.0.1:5173"
+
+
+def run(page):
+    errors = []
+    pending_lists = []
+    timeline_calls = brief_calls = 0
+    deal = {"id": 2, "title": "Renewal", "customer": {"name": "Acme"}, "value": 1000,
+            "stage": "Discovery", "risk_level": "LOW", "deal_score": 60, "stakeholders": []}
+    headers = {"Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "content-type"}
+
+    def respond(route):
+        nonlocal timeline_calls, brief_calls
+        request = route.request
+        path = urlsplit(request.url).path
+        if request.url.startswith(ORIGIN + "/"):
+            asset = path.lstrip("/") if path.startswith("/assets/") else "index.html"
+            route.fulfill(path=DIST / asset)
+        elif request.method == "OPTIONS":
+            route.fulfill(status=204, headers=headers)
+        elif path == "/deals":
+            pending_lists.append(route)
+        elif path == "/deal":
+            route.fulfill(json=deal, status=201, headers=headers)
+        elif path == "/deal/2":
+            route.fulfill(json=deal, headers=headers)
+        elif path == "/timeline/2":
+            timeline_calls += 1
+            if timeline_calls <= 2:
+                route.fulfill(json={"detail": "Offline"}, status=503, headers=headers)
+            else:
+                route.fulfill(json=[], headers=headers)
+        elif path == "/intelligence/brief/2":
+            brief_calls += 1
+            route.fulfill(json={"intelligence_score": 61}, headers=headers)
+        else:
+            route.abort()
+
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", respond)
+    page.goto(ORIGIN)
+    page.locator('[name="customer_name"]').fill("Acme")
+    page.locator('[name="title"]').fill("Renewal")
+    page.get_by_role("button", name="Create Deal").click()
+    card = page.get_by_role("link", name="Renewal")
+    expect(card).to_be_visible()
+    pending_lists.pop().fulfill(json=[{**deal, "id": 1, "title": "Pilot"}], headers=headers)
+    expect(page.get_by_role("link", name="Pilot")).to_be_visible()
+    expect(card).to_have_count(1)
+
+    card.click()
+    for _ in range(2):
+        page.get_by_role("button", name="Retry", exact=True).click()
+    expect(page.get_by_text("61/100", exact=True).first).to_be_visible()
+    assert brief_calls == 1
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        try:
+            run(browser.new_page())
+        finally:
+            browser.close()
