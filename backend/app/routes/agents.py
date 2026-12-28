@@ -10,10 +10,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..agents.orchestrator import orchestrator
+from ..models.db_models import RiskLevel, Stage
 from ..models.schemas import RequiredText
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -44,9 +45,9 @@ class AnalysisRequest(BaseModel):
     deal_title: RequiredText
     customer_name: RequiredText
     customer_industry: Optional[str] = None
-    deal_stage: str = "Prospecting"
+    deal_stage: Stage = Stage.prospecting
     deal_value: float = Field(default=0.0, ge=0, allow_inf_nan=False)
-    risk_level: str = "MEDIUM"
+    risk_level: RiskLevel = RiskLevel.medium
     interactions: List[InteractionInput] = Field(
         default_factory=list,
         description="Newest first, as returned by the timeline. Fully dated entries are sorted by time.",
@@ -100,9 +101,6 @@ def analyze_deal(payload: AnalysisRequest):
     provided deal context. Returns merged recommendations, risks,
     opportunities, and individual agent reasoning.
     """
-    if payload.risk_level not in {"LOW", "MEDIUM", "HIGH"}:
-        raise HTTPException(status_code=422, detail="risk_level must be LOW, MEDIUM, or HIGH")
-
     interactions = payload.interactions
     if interactions and all(item.occurred_at is not None for item in interactions):
         # SQLite returns naive UTC datetimes. API clients can also send offsets.
@@ -118,9 +116,9 @@ def analyze_deal(payload: AnalysisRequest):
         deal_title=payload.deal_title,
         customer_name=payload.customer_name,
         customer_industry=payload.customer_industry,
-        deal_stage=payload.deal_stage,
+        deal_stage=payload.deal_stage.value,
         deal_value=payload.deal_value,
-        risk_level=payload.risk_level,
+        risk_level=payload.risk_level.value,
         interactions=[i.model_dump() for i in interactions],
         stakeholders=[s.model_dump() for s in payload.stakeholders],
     )

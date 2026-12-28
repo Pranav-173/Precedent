@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from ..intelligence.competitor_service import competitor_service, CompetitorProfile
 from ..intelligence.market_events_service import market_events_service, MarketEvent
 from ..intelligence.deal_intelligence import deal_intelligence_aggregator
+from ..models.db_models import RiskLevel, Stage
 from ..models.schemas import RequiredText
 
 router = APIRouter(prefix="/intelligence", tags=["intelligence"])
@@ -202,9 +203,9 @@ def get_deal_intelligence_brief(
     deal_id: int,
     deal_title: RequiredText,
     customer_name: RequiredText,
-    deal_stage: str = Query(...),
+    deal_stage: Stage = Query(...),
     deal_value: float = Query(..., ge=0, allow_inf_nan=False),
-    risk_level: str = Query(...),
+    risk_level: RiskLevel = Query(...),
     customer_industry: Optional[str] = Query(None),
 ):
     """
@@ -219,8 +220,8 @@ def get_deal_intelligence_brief(
         deal_title=deal_title,
         customer_name=customer_name,
         customer_industry=customer_industry,
-        deal_stage=deal_stage,
+        deal_stage=deal_stage.value,
         deal_value=deal_value,
-        risk_level=risk_level,
+        risk_level=risk_level.value,
     )
     return DealBriefOut(**brief.to_dict())

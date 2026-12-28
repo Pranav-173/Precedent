@@ -349,6 +349,26 @@ class TestPhase34Routes:
                 analysis = client.post("/agents/analyze", json=dict(deal, deal_id=1))
                 assert brief.status_code == analysis.status_code == status
 
+    def test_analysis_and_briefs_validate_stage_and_risk(self):
+        fields = {"deal_title": "Sample", "customer_name": "Example",
+                  "deal_stage": "Closed Won", "risk_level": "LOW", "deal_value": 1000}
+        with self._client() as client:
+            for field, value in [
+                ("deal_stage", "Closed Won "), ("deal_stage", "closed lost"),
+                ("deal_stage", "Unknown"), ("risk_level", "INVALID"), ("risk_level", ""),
+            ]:
+                deal = {**fields, field: value}
+                brief = client.get("/intelligence/brief/1", params=deal)
+                analysis = client.post("/agents/analyze", json=dict(deal, deal_id=1))
+                for response in (brief, analysis):
+                    assert response.status_code == 422
+                    assert response.json()["detail"][0]["loc"][-1] == field
+            for stage, risk in [("Closed Won", "LOW"), ("Closed Lost", "HIGH")]:
+                deal = dict(fields, deal_stage=stage, risk_level=risk)
+                brief = client.get("/intelligence/brief/1", params=deal).json()
+                assert brief["deal_stage"] == stage
+                assert brief["risk_level"] == risk
+
     def test_analysis_and_briefs_validate_required_text(self):
         fields = {"deal_title": " Renewal ", "customer_name": " Acme ",
                   "deal_value": 1000, "deal_stage": "Proposal", "risk_level": "MEDIUM"}
