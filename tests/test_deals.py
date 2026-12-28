@@ -2,6 +2,8 @@
 Tests for Phase 1 Deal Management API.
 Run from repo root: pytest tests/test_deals.py -v
 """
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -278,6 +280,34 @@ def test_timeline_returns_newest_first(client):
     # newest first (by occurred_at)
     dates = [item["occurred_at"] for item in items]
     assert dates == sorted(dates, reverse=True)
+
+
+def test_timeline_preserves_instants_for_analysis(client):
+    deal_id = create_sample_deal(client).json()["id"]
+    for summary, when, hour, outcome in [
+        ("First", "2026-12-01T10:30:00+05:30", 5, "failed"),
+        ("Latest", "2026-12-01T02:00:00-04:00", 6, "worked"),
+        ("Oldest", "2026-12-01T04:00:00", 4, "neutral"),
+    ]:
+        response = client.post("/interaction", json={
+            "deal_id": deal_id, "summary": summary, "type": "call",
+            "strategy": "New pricing", "outcome": outcome, "occurred_at": when,
+        })
+        assert response.status_code == 201
+        timestamp = response.json()["occurred_at"]
+        assert datetime.fromisoformat(timestamp.replace("Z", "+00:00")) == datetime(
+            2026, 12, 1, hour, tzinfo=timezone.utc
+        )
+
+    timeline = client.get(f"/timeline/{deal_id}").json()
+    assert [entry["summary"] for entry in timeline] == ["Latest", "First", "Oldest"]
+    analysis = client.post("/agents/analyze", json={
+        "deal_id": deal_id, "customer_name": "Acme Corp",
+        "deal_title": "Acme Enterprise Deal", "interactions": timeline,
+    })
+    assert analysis.status_code == 200
+    actions = analysis.json()["merged_recommendations"]
+    assert all("failed strategy" not in rec["action"].lower() for rec in actions)
 
 
 def test_timeline_deal_not_found(client):

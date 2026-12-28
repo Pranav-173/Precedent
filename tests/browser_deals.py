@@ -12,6 +12,7 @@ ORIGIN = "http://127.0.0.1:5173"
 def run(page):
     errors = []
     pending_lists = []
+    pending_saves = []
     timeline_calls = brief_calls = 0
     deal = {"id": 2, "title": "Renewal", "customer": {"name": "Acme"}, "value": 1000,
             "stage": "Discovery", "risk_level": "LOW", "deal_score": 60, "stakeholders": []}
@@ -29,7 +30,7 @@ def run(page):
         elif path == "/deals":
             pending_lists.append(route)
         elif path == "/deal":
-            route.fulfill(json=deal, status=201, headers=headers)
+            pending_saves.append(route)
         elif path == "/deal/2":
             route.fulfill(json=deal, headers=headers)
         elif path == "/timeline/2":
@@ -49,12 +50,35 @@ def run(page):
     page.goto(ORIGIN)
     page.locator('[name="customer_name"]').fill("Acme")
     page.locator('[name="title"]').fill("Renewal")
-    page.get_by_role("button", name="Create Deal").click()
+    score = page.locator('[name="deal_score"]')
+    score.fill("")
+    create = page.get_by_role("button", name="Create Deal")
+    with page.expect_request(lambda req: req.method == "POST" and req.url.endswith("/deal")):
+        create.click()
+    save = pending_saves.pop()
+    assert "deal_score" not in save.request.post_data_json
+    save.fulfill(json=deal, status=201, headers=headers)
     card = page.get_by_role("link", name="Renewal")
     expect(card).to_be_visible()
+    expect(score).to_have_value("50")
     pending_lists.pop().fulfill(json=[{**deal, "id": 1, "title": "Pilot"}], headers=headers)
     expect(page.get_by_role("link", name="Pilot")).to_be_visible()
     expect(card).to_have_count(1)
+
+    page.locator('[name="customer_name"]').fill("Acme")
+    title = page.locator('[name="title"]')
+    title.fill("Expansion")
+    score.fill("0")
+    with page.expect_request(lambda req: req.method == "POST" and req.url.endswith("/deal")):
+        create.click()
+    title.fill("Next draft")
+    save = pending_saves.pop()
+    assert save.request.post_data_json["deal_score"] == 0
+    save.fulfill(json={**deal, "id": 3, "title": "Expansion", "deal_score": 0},
+                 status=201, headers=headers)
+    expect(page.get_by_role("link", name="Expansion")).to_be_visible()
+    expect(title).to_have_value("Next draft")
+    expect(score).to_have_value("0")
 
     card.click()
     for _ in range(2):
