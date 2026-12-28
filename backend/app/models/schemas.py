@@ -1,8 +1,21 @@
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from typing import Annotated, Optional, List
-from datetime import datetime
+from datetime import datetime, timezone
 
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def _as_utc(value: datetime) -> datetime:
+    # SQLite drops the offset. Convert before writing and label naive reads as UTC.
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    try:
+        return value.astimezone(timezone.utc)
+    except OverflowError as exc:
+        raise ValueError("Timestamp is outside the supported UTC range") from exc
+
+
+UtcTimestamp = Annotated[datetime, AfterValidator(_as_utc)]
 
 
 # ── Customer ──────────────────────────────────────────────────────────────────
@@ -99,7 +112,7 @@ class InteractionCreate(BaseModel):
     sentiment: str = "neutral"  # positive / neutral / negative
     strategy: Optional[str] = None
     outcome: Optional[str] = None  # worked / failed / neutral
-    occurred_at: Optional[datetime] = None
+    occurred_at: Optional[UtcTimestamp] = None
 
 
 class InteractionRead(BaseModel):
@@ -111,7 +124,7 @@ class InteractionRead(BaseModel):
     sentiment: str
     strategy: Optional[str] = None
     outcome: Optional[str] = None
-    occurred_at: datetime
+    occurred_at: UtcTimestamp
     stakeholder: Optional[StakeholderRead] = None
 
     model_config = {"from_attributes": True}
