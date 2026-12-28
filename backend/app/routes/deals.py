@@ -38,13 +38,27 @@ def create_deal(payload: DealCreate, db: Session = Depends(get_db)):
     customer = (
         db.query(Customer).filter(Customer.name == payload.customer_name).first()
     )
+    industry = (payload.customer_industry or "").strip() or None
     if not customer:
         customer = Customer(
             name=payload.customer_name,
-            industry=payload.customer_industry,
+            industry=industry,
         )
         db.add(customer)
         db.flush()
+    elif industry:
+        if not (customer.industry or "").strip():
+            # Fill a blank only if another request has not already filled it.
+            db.query(Customer).filter(
+                Customer.id == customer.id, Customer.industry == customer.industry
+            ).update({Customer.industry: industry}, synchronize_session=False)
+            db.refresh(customer)
+        if (customer.industry or "").strip().casefold() != industry.casefold():
+            raise HTTPException(
+                status_code=409,
+                detail="This customer has a different industry. Check the customer name "
+                       "or leave the industry blank to keep the existing one.",
+            )
 
     deal = Deal(
         customer_id=customer.id,

@@ -79,6 +79,22 @@ def test_create_deal(client):
     assert data["interaction_count"] == 0
 
 
+def test_deal_fills_an_empty_industry_and_reports_a_conflict(client):
+    payload = {"customer_name": "Acme", "title": "Pilot", "customer_industry": "  "}
+    first = client.post("/deal", json=payload).json()
+    response = client.post("/deal", json={**payload, "title": "Renewal",
+                                          "customer_industry": " Healthcare "})
+    assert response.status_code == 201
+    assert response.json()["customer"]["id"] == first["customer"]["id"]
+    assert response.json()["customer"]["industry"] == "Healthcare"
+    assert client.post("/deal", json={**payload, "customer_industry": "healthcare"}).status_code == 201
+    conflict = client.post("/deal", json={**payload, "customer_industry": "Finance"})
+    assert conflict.status_code == 409
+    assert "industry" in conflict.json()["detail"]
+    assert len(client.get("/deals").json()) == 3
+    assert client.get(f"/deal/{first['id']}").json()["customer"]["industry"] == "Healthcare"
+
+
 def test_create_deal_reuses_existing_customer(client):
     create_sample_deal(client)
     resp = client.post("/deal", json={
@@ -280,6 +296,27 @@ def test_timeline_returns_newest_first(client):
     # newest first (by occurred_at)
     dates = [item["occurred_at"] for item in items]
     assert dates == sorted(dates, reverse=True)
+
+
+def test_equal_instants_use_most_recently_recorded_outcome(client):
+    deal_id = create_sample_deal(client).json()["id"]
+    for when, outcome in [("2026-01-01T05:30:00+05:30", "failed"),
+                          ("2026-01-01T00:00:00Z", "worked")]:
+        response = client.post("/interaction", json={
+            "deal_id": deal_id, "summary": outcome, "type": "call",
+            "strategy": "Trial", "outcome": outcome, "occurred_at": when,
+        })
+        assert response.status_code == 201
+    timeline = client.get(f"/timeline/{deal_id}").json()
+    assert [item["outcome"] for item in timeline] == ["worked", "failed"]
+    for entries in (timeline, timeline[::-1]):
+        result = client.post("/agents/analyze", json={
+            "deal_id": deal_id, "deal_title": "Pilot", "customer_name": "Acme",
+            "interactions": entries,
+        })
+        assert result.status_code == 200
+        assert not any("failed strategy" in rec["action"].lower()
+                       for rec in result.json()["merged_recommendations"])
 
 
 def test_timeline_preserves_instants_for_analysis(client):
