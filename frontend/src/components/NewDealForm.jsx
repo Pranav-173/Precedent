@@ -20,11 +20,19 @@ export default function NewDealForm({ onCreated }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    const customerName = form.customer_name.trim();
+    const title = form.title.trim();
+    if (!customerName || !title) {
+      setError("Enter a customer name and deal title.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const deal = await api.createDeal({
         ...form,
+        customer_name: customerName,
+        title,
         value: parseFloat(form.value) || 0,
         deal_score: parseInt(form.deal_score, 10),
       });

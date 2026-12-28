@@ -11,7 +11,20 @@ from memory.memory_context import memories_to_context, memories_to_dict_list
 
 class TestHindsightMemoryClient(unittest.TestCase):
     def setUp(self):
-        # Reset singleton between tests
+        # Reset singleton and isolate Hindsight env vars between tests
+        HindsightMemoryClient._instance = None
+        self._env_patcher = patch.dict(
+            os.environ,
+            {
+                'HINDSIGHT_API_KEY': 'test-key',
+                'HINDSIGHT_BANK_ID': 'test-bank',
+            },
+            clear=False,
+        )
+        self._env_patcher.start()
+
+    def tearDown(self):
+        self._env_patcher.stop()
         HindsightMemoryClient._instance = None
 
     @patch('memory.hindsight_client.Hindsight')
@@ -20,17 +33,25 @@ class TestHindsightMemoryClient(unittest.TestCase):
         client2 = HindsightMemoryClient()
         self.assertIs(client1, client2)
 
+    @patch('memory.hindsight_client.Hindsight', None)
+    def test_init_missing_hindsight_package(self):
+        with self.assertRaisesRegex(ImportError, 'hindsight-client'):
+            HindsightMemoryClient()
+        self.assertIsNone(HindsightMemoryClient._instance)
+
     @patch('memory.hindsight_client.Hindsight')
     def test_init_missing_api_key(self, MockHindsight):
         os.environ.pop('HINDSIGHT_API_KEY', None)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, 'HINDSIGHT_API_KEY'):
             HindsightMemoryClient()
+        self.assertIsNone(HindsightMemoryClient._instance)
 
     @patch('memory.hindsight_client.Hindsight')
     def test_init_missing_bank_id(self, MockHindsight):
         os.environ.pop('HINDSIGHT_BANK_ID', None)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, 'HINDSIGHT_BANK_ID'):
             HindsightMemoryClient()
+        self.assertIsNone(HindsightMemoryClient._instance)
 
     @patch('memory.hindsight_client.Hindsight')
     def test_retain(self, MockHindsight):

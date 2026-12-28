@@ -168,6 +168,10 @@ class RiskAnalystAgent(BaseAgent):
         high_recs = [r for r in recs if r.priority == "HIGH"]
         confidence = "HIGH" if len(high_recs) <= 1 else "MEDIUM" if len(high_recs) <= 3 else "LOW"
 
+        if stage in ("Closed Won", "Closed Lost"):
+            # Keep the risk history. Pipeline interventions no longer apply.
+            recs = []
+
         return AgentResult(
             agent_name=self.name,
             deal_id=deal_id,
@@ -193,6 +197,9 @@ class RiskAnalystAgent(BaseAgent):
         n_interactions = len(interactions)
         n_stakeholders = len(stakeholders)
         n_risks = len(risks)
+
+        if stage in ("Closed Won", "Closed Lost"):
+            return f"Deal outcome is {stage}. Review the {n_risks} recorded risks in the closing notes."
 
         return (
             f"This deal is currently in the '{stage}' stage with a value of ${value:,.0f} "

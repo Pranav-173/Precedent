@@ -1,17 +1,28 @@
 import os
 from typing import Optional
-from hindsight_client import Hindsight
+
+try:
+    from hindsight_client import Hindsight
+except ImportError:
+    Hindsight = None
 
 class HindsightMemoryClient:
     _instance: Optional['HindsightMemoryClient'] = None
 
     def __new__(cls):
         if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._instance._initialize()
+            instance = super().__new__(cls)
+            instance._initialize()
+            cls._instance = instance
         return cls._instance
 
     def _initialize(self):
+        if Hindsight is None:
+            raise ImportError(
+                "The optional 'hindsight-client' package is required to use "
+                "HindsightMemoryClient. Install it with: pip install hindsight-client"
+            )
+
         api_key = os.getenv('HINDSIGHT_API_KEY')
         base_url = os.getenv('HINDSIGHT_BASE_URL', 'https://api.hindsight.vectorize.io')
         bank_id = os.getenv('HINDSIGHT_BANK_ID')

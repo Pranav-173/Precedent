@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { mergeDeals } from "../utils/deals";
 import DealCard from "../components/DealCard";
 import NewDealForm from "../components/NewDealForm";
 import Spinner from "../components/Spinner";
@@ -10,25 +11,36 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const load = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await api.getDeals();
-      setDeals(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        const data = await api.getDeals();
+        if (!cancelled) {
+          // A creation can finish while the initial list is still in flight.
+          setDeals((created) => mergeDeals(created, data));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
     load();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleCreated = (deal) => {
-    setDeals((prev) => [deal, ...prev]);
+    setDeals((prev) => mergeDeals([deal], prev));
   };
 
   return (
@@ -52,7 +64,7 @@ export default function Dashboard() {
         </p>
       )}
 
-      {!loading && (
+      {deals.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {deals.map((d) => (
             <DealCard key={d.id} deal={d} />

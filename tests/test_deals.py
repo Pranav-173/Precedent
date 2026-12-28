@@ -89,6 +89,38 @@ def test_create_deal_reuses_existing_customer(client):
     assert resp.json()["customer"]["name"] == "Acme Corp"
 
 
+@pytest.mark.parametrize("field", ["customer_name", "title"])
+@pytest.mark.parametrize("blank", ["", "  \t\n", "\u00a0"])
+def test_create_deal_rejects_blank_required_text(client, field, blank):
+    payload = {"customer_name": "Acme", "title": "Renewal", field: blank}
+    assert client.post("/deal", json=payload).status_code == 422
+    assert client.get("/deals").json() == []
+
+
+def test_required_text_is_trimmed_before_customer_lookup_and_storage(client):
+    existing = create_sample_deal(client).json()
+    deal = client.post("/deal", json={
+        "customer_name": "  Acme Corp\t", "title": "  New order  ",
+    }).json()
+    assert deal["customer"]["id"] == existing["customer"]["id"]
+    assert deal["title"] == "New order"
+    response = client.post("/interaction", json={
+        "deal_id": deal["id"], "type": "note", "summary": "  Line one\nLine two\t",
+    })
+    assert response.status_code == 201
+    assert response.json()["summary"] == "Line one\nLine two"
+
+
+@pytest.mark.parametrize("blank", ["", " \t\n", "\u00a0"])
+def test_create_interaction_rejects_blank_summary(client, blank):
+    deal_id = create_sample_deal(client).json()["id"]
+    response = client.post("/interaction", json={
+        "deal_id": deal_id, "type": "note", "summary": blank,
+    })
+    assert response.status_code == 422
+    assert client.get(f"/timeline/{deal_id}").json() == []
+
+
 def test_create_deal_invalid_stage(client):
     resp = client.post("/deal", json={
         "customer_name": "X",

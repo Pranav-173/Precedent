@@ -7,6 +7,19 @@ import {
   getIntelligenceBrief,
   getTimeline,
 } from "../api";
+import {
+  matchesDealRoute,
+  recommendationsForTimeline,
+  resolveExternalPressureScore,
+} from "../utils/intelligence";
+
+const EMPTY_INTERACTION = {
+  type: "call",
+  summary: "",
+  sentiment: "neutral",
+  strategy: "",
+  outcome: "",
+};
 
 const TYPE_OPTIONS = [
   { value: "call", label: "Call" },
@@ -79,35 +92,18 @@ function scoreTone(score) {
   return "dp-score-low";
 }
 
-function extractRecommendations(analysis) {
-  const recommendations = [];
-
-  if (Array.isArray(analysis?.recommendations)) {
-    recommendations.push(...analysis.recommendations);
-  }
-
-  if (Array.isArray(analysis?.agent_results)) {
-    analysis.agent_results.forEach((agent) => {
-      if (Array.isArray(agent?.recommendations)) {
-        recommendations.push(...agent.recommendations);
-      }
-    });
-  }
-
-  if (Array.isArray(analysis?.actions)) {
-    recommendations.push(...analysis.actions);
-  }
-
-  return recommendations;
-}
-
 function normalizeList(value) {
   return Array.isArray(value) ? value : [];
 }
 
 export default function DealPage() {
   const { id } = useParams();
+  // Each route owns its draft and async state. Late reads or writes from
+  // the previous route can only update the unmounted workspace.
+  return <DealWorkspace key={id} id={id} />;
+}
 
+function DealWorkspace({ id }) {
   const [deal, setDeal] = useState(null);
   const [timeline, setTimeline] = useState([]);
 
@@ -115,6 +111,7 @@ export default function DealPage() {
   const [analysis, setAnalysis] = useState(null);
 
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [intelligenceLoading, setIntelligenceLoading] = useState(false);
   const [analysisLoading, setAnalysisLoading] = useState(false);
 
@@ -122,38 +119,10 @@ export default function DealPage() {
   const [intelligenceError, setIntelligenceError] = useState(null);
   const [analysisError, setAnalysisError] = useState(null);
 
-  const [interactionForm, setInteractionForm] = useState({
-    type: "call",
-    summary: "",
-    sentiment: "neutral",
-    strategy: "",
-    outcome: "",
-  });
-
+  const [interactionForm, setInteractionForm] = useState(EMPTY_INTERACTION);
   const [interactionSubmitting, setInteractionSubmitting] = useState(false);
+  const [refreshingInteraction, setRefreshingInteraction] = useState(false);
   const [interactionMessage, setInteractionMessage] = useState(null);
-
-  const loadDeal = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const [dealData, timelineData] = await Promise.all([
-        getDeal(id),
-        getTimeline(id),
-      ]);
-
-      setDeal(dealData);
-      setTimeline(Array.isArray(timelineData) ? timelineData : []);
-
-      return dealData;
-    } catch (err) {
-      setError(err.message || "Unable to load deal.");
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
 
   const loadIntelligence = useCallback(async (dealData) => {
     if (!dealData) return;
@@ -177,14 +146,25 @@ export default function DealPage() {
     let cancelled = false;
 
     async function load() {
+      setLoading(true);
+      setError(null);
       try {
-        const dealData = await loadDeal();
-
-        if (!cancelled && dealData) {
-          await loadIntelligence(dealData);
+        const [dealData, timelineData] = await Promise.all([
+          getDeal(id),
+          getTimeline(id),
+        ]);
+        if (cancelled) return;
+        if (!matchesDealRoute(id, dealData, timelineData)) {
+          throw new Error("The returned deal or timeline does not match this page.");
         }
-      } catch {
-        // Error state is already handled by loadDeal.
+        setDeal(dealData);
+        setTimeline(timelineData);
+        setLoading(false);
+        await loadIntelligence(dealData);
+      } catch (err) {
+        if (cancelled) return;
+        setError(err.message || "Unable to load deal.");
+        setLoading(false);
       }
     }
 
@@ -193,7 +173,7 @@ export default function DealPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadDeal, loadIntelligence]);
+  }, [id, loadAttempt, loadIntelligence]);
 
   const handleInteractionChange = (event) => {
     const { name, value } = event.target;
@@ -204,8 +184,38 @@ export default function DealPage() {
     }));
   };
 
+  // This path only reads data. Retrying it cannot create a second interaction.
+  const refreshAfterSave = async () => {
+    setRefreshingInteraction(true);
+    try {
+      const [freshTimeline, freshDeal] = await Promise.all([
+        getTimeline(id),
+        getDeal(id),
+      ]);
+      if (!matchesDealRoute(id, freshDeal, freshTimeline)) throw new Error("Invalid deal data");
+      setTimeline(freshTimeline);
+      setDeal(freshDeal);
+      setInteractionMessage({ type: "success", text: "Interaction saved." });
+      await loadIntelligence(freshDeal);
+    } catch {
+      setInteractionMessage({
+        type: "error",
+        text: "Interaction saved. Could not refresh the deal and timeline.",
+        retryRefresh: true,
+      });
+    } finally {
+      setRefreshingInteraction(false);
+    }
+  };
+
   const handleCreateInteraction = async (event) => {
     event.preventDefault();
+    if (interactionSubmitting || refreshingInteraction) return;
+
+    if (!matchesDealRoute(id, deal, timeline)) {
+      setInteractionMessage({ type: "error", text: "Reload this deal before adding a note." });
+      return;
+    }
 
     if (!interactionForm.summary.trim()) {
       setInteractionMessage({
@@ -218,9 +228,10 @@ export default function DealPage() {
     setInteractionSubmitting(true);
     setInteractionMessage(null);
 
+    let saved;
     try {
-      await createInteraction({
-        deal_id: Number(id),
+      saved = await createInteraction({
+        deal_id: deal.id,
         stakeholder_id: null,
         type: interactionForm.type,
         summary: interactionForm.summary.trim(),
@@ -228,37 +239,25 @@ export default function DealPage() {
         strategy: interactionForm.strategy.trim(),
         outcome: interactionForm.outcome || null,
       });
-
-      const [freshTimeline, freshDeal] = await Promise.all([
-        getTimeline(id),
-        getDeal(id),
-      ]);
-
-      setTimeline(Array.isArray(freshTimeline) ? freshTimeline : []);
-      setDeal(freshDeal);
-
-      await loadIntelligence(freshDeal);
-
-      setInteractionForm({
-        type: "call",
-        summary: "",
-        sentiment: "neutral",
-        strategy: "",
-        outcome: "",
-      });
-
-      setInteractionMessage({
-        type: "success",
-        text: "Interaction added successfully.",
-      });
     } catch (err) {
       setInteractionMessage({
         type: "error",
         text: err.message || "Unable to add interaction.",
       });
+      return;
     } finally {
       setInteractionSubmitting(false);
     }
+
+    // The server committed the entry. Keep its response as a fallback even
+    // if the next read fails and invalidate analysis of the previous timeline.
+    setInteractionForm(EMPTY_INTERACTION);
+    setAnalysis(null);
+    setAnalysisError(null);
+    setTimeline((current) => [saved, ...current]);
+    setDeal((current) => ({ ...current, interaction_count: (current.interaction_count ?? 0) + 1 }));
+    setInteractionMessage({ type: "success", text: "Interaction saved." });
+    await refreshAfterSave();
   };
 
   const handleAnalyzeDeal = async () => {
@@ -274,7 +273,7 @@ export default function DealPage() {
       ]);
 
       setIntelligence(brief);
-      setAnalysis(agentResult);
+      setAnalysis({ timeline, result: agentResult });
     } catch (err) {
       setAnalysisError(err.message || "Unable to analyze this deal.");
     } finally {
@@ -283,8 +282,8 @@ export default function DealPage() {
   };
 
   const recommendations = useMemo(
-    () => extractRecommendations(analysis),
-    [analysis]
+    () => recommendationsForTimeline(analysis, timeline),
+    [analysis, timeline]
   );
 
   const competitorSignals = normalizeList(
@@ -295,11 +294,7 @@ export default function DealPage() {
   const keyRisks = normalizeList(intelligence?.key_risks);
   const keyOpportunities = normalizeList(intelligence?.key_opportunities);
 
-  const externalPressure = Number(
-    intelligence?.external_pressure_score ??
-      intelligence?.pressure_score ??
-      0
-  );
+  const externalPressure = resolveExternalPressureScore(intelligence);
 
   if (loading) {
     return (
@@ -327,7 +322,10 @@ export default function DealPage() {
           <div className="dp-error-card">
             <h1>Unable to load deal</h1>
             <p>{error || "The requested deal could not be found."}</p>
-            <button className="dp-button dp-button-primary" onClick={loadDeal}>
+            <button
+              className="dp-button dp-button-primary"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+            >
               Retry
             </button>
           </div>
@@ -454,6 +452,7 @@ export default function DealPage() {
                   Type
                   <select
                     name="type"
+                    disabled={interactionSubmitting}
                     value={interactionForm.type}
                     onChange={handleInteractionChange}
                   >
@@ -469,6 +468,7 @@ export default function DealPage() {
                   Sentiment
                   <select
                     name="sentiment"
+                    disabled={interactionSubmitting}
                     value={interactionForm.sentiment}
                     onChange={handleInteractionChange}
                   >
@@ -484,6 +484,7 @@ export default function DealPage() {
                   Outcome
                   <select
                     name="outcome"
+                    disabled={interactionSubmitting}
                     value={interactionForm.outcome}
                     onChange={handleInteractionChange}
                   >
@@ -500,6 +501,7 @@ export default function DealPage() {
                 Summary
                 <textarea
                   name="summary"
+                  disabled={interactionSubmitting}
                   value={interactionForm.summary}
                   onChange={handleInteractionChange}
                   placeholder="What happened in the customer interaction?"
@@ -511,6 +513,7 @@ export default function DealPage() {
                 Strategy / next step
                 <input
                   name="strategy"
+                  disabled={interactionSubmitting}
                   value={interactionForm.strategy}
                   onChange={handleInteractionChange}
                   placeholder="Optional follow-up or next action"
@@ -529,15 +532,25 @@ export default function DealPage() {
                     {interactionMessage.text}
                   </span>
                 )}
+                {interactionMessage?.retryRefresh && (
+                  <button
+                    className="dp-button"
+                    type="button"
+                    onClick={refreshAfterSave}
+                    disabled={refreshingInteraction}
+                  >
+                    Retry refresh
+                  </button>
+                )}
 
                 <button
                   className="dp-button dp-button-primary"
                   type="submit"
-                  disabled={interactionSubmitting}
+                  disabled={interactionSubmitting || refreshingInteraction}
                 >
                   {interactionSubmitting
                     ? "Saving…"
-                    : "Add interaction"}
+                    : refreshingInteraction ? "Refreshing…" : "Add interaction"}
                 </button>
               </div>
             </form>

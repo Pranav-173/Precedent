@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from ..intelligence.competitor_service import competitor_service, CompetitorProfile
 from ..intelligence.market_events_service import market_events_service, MarketEvent
 from ..intelligence.deal_intelligence import deal_intelligence_aggregator
+from ..models.schemas import RequiredText
 
 router = APIRouter(prefix="/intelligence", tags=["intelligence"])
 
@@ -140,8 +141,9 @@ def get_competitor(name: str):
 )
 def get_signals(industry: Optional[str] = Query(None, description="Customer industry for relevance filtering")):
     """
-    Returns competitor signals relevant to a given industry context.
-    Returns all signals if no industry provided.
+    Match a full industry label (CRM / SaaS) or a component (SaaS).
+    Missing and unknown industries return the general feed. A matching
+    industry without signals returns an empty list.
     """
     signals = competitor_service.signals_for_deal(customer_industry=industry)
     return [
@@ -170,7 +172,8 @@ def get_market_events(
 ):
     """
     Returns market events (funding, regulation, trends, M&A) filtered
-    by industry relevance and minimum impact score.
+    by deal stage, industry relevance and minimum impact score.
+    Omit the stage for all stages. Unknown stages return no events.
     """
     events = market_events_service.events_for_deal(
         industry=industry, stage=stage, min_impact=min_impact
@@ -197,17 +200,17 @@ def get_market_events(
 )
 def get_deal_intelligence_brief(
     deal_id: int,
-    deal_title: str = Query(...),
-    customer_name: str = Query(...),
+    deal_title: RequiredText,
+    customer_name: RequiredText,
     deal_stage: str = Query(...),
-    deal_value: float = Query(...),
+    deal_value: float = Query(..., ge=0, allow_inf_nan=False),
     risk_level: str = Query(...),
     customer_industry: Optional[str] = Query(None),
 ):
     """
     Generates a full intelligence brief for a deal by aggregating:
     - Competitor signals ranked by impact
-    - Market events filtered by industry
+    - Market events filtered by stage and industry
     - Synthesised key risks and opportunities
     - Overall intelligence pressure score (0-100)
     """
