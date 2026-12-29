@@ -84,6 +84,8 @@ Creating a deal can fill in a missing customer industry. A different industry on
 
 Agent analysis and intelligence briefs use the same stage and risk labels as deals. Use the exact stage name (for example, `Closed Won` or `Closed Lost`) and `LOW`, `MEDIUM` or `HIGH` for risk. Invalid labels and overflowing deal values return HTTP 422.
 
+Deal IDs and stakeholder IDs used for stored interactions must be positive integers up to 9223372036854775807. Invalid IDs, including JSON booleans and out-of-range values, return HTTP 422.
+
 Stored interactions and direct analysis accept the same labels. Use `call`, `meeting`, `email` or `note` for type, `positive`, `neutral` or `negative` for sentiment, and `worked`, `failed` or `neutral` for an optional outcome.
 
 Deal values must be finite and nonnegative. The form accepts cents. JSON booleans are rejected for deal amounts and scores. Clearing the optional score uses the default of 50. A score of 0 is preserved. Edits made while a deal is saving stay in the form. Once an interaction is saved, **Retry refresh** only reloads the deal and its timeline. It never submits the interaction again.

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models.db_models import Deal, Interaction, Stakeholder
-from ..models.schemas import InteractionCreate, InteractionRead
+from ..models.schemas import InteractionCreate, InteractionRead, RecordId
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["interactions"])
@@ -70,7 +70,7 @@ def create_interaction(payload: InteractionCreate, db: Session = Depends(get_db)
 
 
 @router.get("/timeline/{deal_id}", response_model=List[InteractionRead])
-def get_timeline(deal_id: int, db: Session = Depends(get_db)):
+def get_timeline(deal_id: RecordId, db: Session = Depends(get_db)):
     deal = db.query(Deal).filter(Deal.id == deal_id).first()
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")

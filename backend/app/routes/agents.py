@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from ..agents.orchestrator import orchestrator
 from ..models.db_models import RiskLevel, Stage
-from ..models.schemas import DealValue, InteractionFields, RequiredText
+from ..models.schemas import DealValue, InteractionFields, RecordId, RequiredText
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -35,7 +35,7 @@ class InteractionInput(InteractionFields):
 
 
 class AnalysisRequest(BaseModel):
-    deal_id: int
+    deal_id: RecordId
     deal_title: RequiredText
     customer_name: RequiredText
     customer_industry: Optional[str] = None

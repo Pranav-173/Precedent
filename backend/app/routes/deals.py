@@ -12,6 +12,7 @@ from ..models.schemas import (
     DealDetail,
     DealListItem,
     DealUpdate,
+    RecordId,
     StakeholderRead,
 )
 
@@ -88,7 +89,7 @@ def create_deal(payload: DealCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/deal/{deal_id}", response_model=DealDetail)
-def get_deal(deal_id: int, db: Session = Depends(get_db)):
+def get_deal(deal_id: RecordId, db: Session = Depends(get_db)):
     deal = db.query(Deal).filter(Deal.id == deal_id).first()
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
@@ -108,7 +109,7 @@ def get_deal(deal_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/deal/{deal_id}", response_model=DealDetail)
-def update_deal(deal_id: int, payload: DealUpdate, db: Session = Depends(get_db)):
+def update_deal(deal_id: RecordId, payload: DealUpdate, db: Session = Depends(get_db)):
     deal = db.query(Deal).filter(Deal.id == deal_id).first()
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")

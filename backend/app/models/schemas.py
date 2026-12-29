@@ -47,6 +47,9 @@ def _reject_boolean(value):
     return value
 
 
+# Database keys are positive signed 64-bit integers. Keep path strings
+# parseable but reject JSON booleans before Pydantic can turn true into 1.
+RecordId = Annotated[int, Field(ge=1, le=2**63 - 1), BeforeValidator(_reject_boolean)]
 DealValue = Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
 DealScore = Annotated[int, Field(ge=0, le=100), BeforeValidator(_reject_boolean)]
 
@@ -109,7 +112,7 @@ class DealDetail(BaseModel):
 # ── Stakeholder ───────────────────────────────────────────────────────────────
 
 class StakeholderCreate(BaseModel):
-    deal_id: int
+    deal_id: RecordId
     name: str
     role: str
     concern: Optional[str] = None
@@ -131,7 +134,8 @@ class InteractionFields(BaseModel):
 
 
 class InteractionCreate(InteractionFields):
-    deal_id: int
+    deal_id: RecordId
+    stakeholder_id: Optional[RecordId] = None
     occurred_at: Optional[UtcTimestamp] = None
 
 
