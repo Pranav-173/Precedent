@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from ..agents.orchestrator import orchestrator
 from ..models.db_models import RiskLevel, Stage
-from ..models.schemas import RequiredText
+from ..models.schemas import DealValue, InteractionFields, RequiredText
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -29,14 +29,8 @@ class StakeholderInput(BaseModel):
     concern: Optional[str] = None
 
 
-class InteractionInput(BaseModel):
+class InteractionInput(InteractionFields):
     id: int
-    type: str
-    summary: RequiredText
-    sentiment: str = "neutral"
-    strategy: Optional[str] = None
-    outcome: Optional[str] = None
-    stakeholder_id: Optional[int] = None
     occurred_at: Optional[datetime] = None
 
 
@@ -46,7 +40,7 @@ class AnalysisRequest(BaseModel):
     customer_name: RequiredText
     customer_industry: Optional[str] = None
     deal_stage: Stage = Stage.prospecting
-    deal_value: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    deal_value: DealValue = 0.0
     risk_level: RiskLevel = RiskLevel.medium
     interactions: List[InteractionInput] = Field(
         default_factory=list,

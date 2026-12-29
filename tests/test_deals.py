@@ -84,6 +84,54 @@ def test_nonfinite_numbers_return_serializable_validation_errors(client, number)
     assert client.get("/deals").json() == []
 
 
+@pytest.mark.parametrize("flag", [True, False])
+def test_boolean_deal_amounts_and_scores_are_rejected(client, flag):
+    fields = {"customer_name": "Acme", "title": "Renewal"}
+    for field in ("value", "deal_score"):
+        response = client.post("/deal", json={**fields, field: flag})
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"][-1] == field
+    assert client.get("/deals").json() == []
+    deal = client.post("/deal", json=dict(fields, value=1500.50, deal_score=0)).json()
+    assert deal["value"] == 1500.50
+    assert client.patch(f"/deal/{deal['id']}", json={"deal_score": flag}).status_code == 422
+    assert client.get(f"/deal/{deal['id']}").json()["deal_score"] == 0
+    analysis = {"deal_id": deal["id"], "deal_title": "Renewal", "customer_name": "Acme"}
+    assert client.post("/agents/analyze", json=dict(analysis, deal_value=flag)).status_code == 422
+
+
+@pytest.mark.parametrize("field, invalid", [
+    ("type", "misspelled"), ("sentiment", "Negative"), ("outcome", "failed "),
+])
+def test_interaction_and_analysis_share_label_validation(client, field, invalid):
+    deal_id = create_sample_deal(client).json()["id"]
+    item = {"type": "call", "sentiment": "negative", "outcome": "failed",
+            "summary": "No go", "strategy": "Trial"}
+    analysis = {"deal_id": deal_id, "deal_title": "Pilot", "customer_name": "Acme",
+                "deal_stage": "Discovery"}
+    bad = {**item, field: invalid}
+    stored = client.post("/interaction", json=dict(bad, deal_id=deal_id))
+    direct = client.post("/agents/analyze", json=dict(analysis, interactions=[dict(bad, id=1)]))
+    for response in (stored, direct):
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"][-1] == field
+    assert client.get(f"/timeline/{deal_id}").json() == []
+
+
+def test_canonical_labels_still_trigger_risk_and_strategy_advice(client):
+    item = {"id": 1, "type": "call", "sentiment": "negative", "outcome": "failed",
+            "summary": "No go", "strategy": "Trial"}
+    response = client.post("/agents/analyze", json={
+        "deal_id": 1, "deal_title": "Pilot", "customer_name": "Acme",
+        "deal_stage": "Discovery", "interactions": [item],
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert any("negative interaction" in risk for risk in result["all_risks"])
+    assert any("failed strategy" in rec["action"] for agent in result["agent_results"]
+               for rec in agent["recommendations"])
+
+
 def test_create_deal(client):
     resp = create_sample_deal(client)
     assert resp.status_code == 201

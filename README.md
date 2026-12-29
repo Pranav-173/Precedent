@@ -84,7 +84,9 @@ Creating a deal can fill in a missing customer industry. A different industry on
 
 Agent analysis and intelligence briefs use the same stage and risk labels as deals. Use the exact stage name (for example, `Closed Won` or `Closed Lost`) and `LOW`, `MEDIUM` or `HIGH` for risk. Invalid labels and overflowing deal values return HTTP 422.
 
-Deal values must be finite and nonnegative. Clearing the optional score uses the default of 50. A score of 0 is preserved. Edits made while a deal is saving stay in the form. Once an interaction is saved, **Retry refresh** only reloads the deal and its timeline. It never submits the interaction again.
+Stored interactions and direct analysis accept the same labels. Use `call`, `meeting`, `email` or `note` for type, `positive`, `neutral` or `negative` for sentiment, and `worked`, `failed` or `neutral` for an optional outcome.
+
+Deal values must be finite and nonnegative. The form accepts cents. JSON booleans are rejected for deal amounts and scores. Clearing the optional score uses the default of 50. A score of 0 is preserved. Edits made while a deal is saving stay in the form. Once an interaction is saved, **Retry refresh** only reloads the deal and its timeline. It never submits the interaction again.
 
 Each sample event lists the stages where it applies. For example, a funding announcement helps with prospecting, while budget delays matter in negotiation. The same filter applies to event searches, deal briefs and analysis. Stage names ignore case and extra spaces. Omit `stage` to include all stages. An unknown stage returns no events.
 
