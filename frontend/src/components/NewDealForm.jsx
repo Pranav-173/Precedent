@@ -87,7 +87,7 @@ export default function NewDealForm({ onCreated }) {
           name="value"
           type="number"
           min="0"
-          step="1000"
+          step="0.01"
           placeholder="Value ($)"
           value={form.value}
           onChange={handle}

@@ -78,13 +78,15 @@ def run(page):
     page.locator('[name="customer_name"]').fill("Acme")
     title = page.locator('[name="title"]')
     title.fill("Expansion")
+    page.locator('[name="value"]').fill("1500.50")
     score.fill("0")
     with page.expect_request(lambda req: req.method == "POST" and req.url.endswith("/deal")):
         create.click()
     title.fill("Next draft")
     save = pending_saves.pop()
+    assert save.request.post_data_json["value"] == 1500.50
     assert save.request.post_data_json["deal_score"] == 0
-    save.fulfill(json={**deal, "id": 3, "title": "Expansion", "deal_score": 0},
+    save.fulfill(json={**deal, "id": 3, "title": "Expansion", "value": 1500.50, "deal_score": 0},
                  status=201, headers=headers)
     expect(page.get_by_role("link", name="Expansion")).to_be_visible()
     expect(title).to_have_value("Next draft")

@@ -1,6 +1,8 @@
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 from typing import Annotated, Optional, List
 from datetime import datetime, timezone
+
+from .db_models import InteractionType, Outcome, Sentiment
 
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -38,19 +40,30 @@ class CustomerRead(BaseModel):
 
 # ── Deal ──────────────────────────────────────────────────────────────────────
 
+def _reject_boolean(value):
+    # JSON booleans are not numeric inputs, even though bool subclasses int.
+    if isinstance(value, bool):
+        raise ValueError("Expected a number, received a boolean")
+    return value
+
+
+DealValue = Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
+DealScore = Annotated[int, Field(ge=0, le=100), BeforeValidator(_reject_boolean)]
+
+
 class DealCreate(BaseModel):
     customer_name: RequiredText
     customer_industry: Optional[str] = None
     title: RequiredText
-    value: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    value: DealValue = 0.0
     stage: str = "Prospecting"
-    deal_score: int = Field(default=50, ge=0, le=100)
+    deal_score: DealScore = 50
     risk_level: str = "MEDIUM"
 
 
 class DealUpdate(BaseModel):
     stage: Optional[str] = None
-    deal_score: Optional[int] = Field(default=None, ge=0, le=100)
+    deal_score: Optional[DealScore] = None
     risk_level: Optional[str] = None
 
 
@@ -104,14 +117,21 @@ class StakeholderCreate(BaseModel):
 
 # ── Interaction ───────────────────────────────────────────────────────────────
 
-class InteractionCreate(BaseModel):
-    deal_id: int
-    stakeholder_id: Optional[int] = None
-    type: str  # call / meeting / email / note
+class InteractionFields(BaseModel):
+    """Use the same labels for stored interactions and direct agent analysis."""
+
+    model_config = {"use_enum_values": True, "validate_default": True}
+
+    type: InteractionType
     summary: RequiredText
-    sentiment: str = "neutral"  # positive / neutral / negative
+    sentiment: Sentiment = Sentiment.neutral
     strategy: Optional[str] = None
-    outcome: Optional[str] = None  # worked / failed / neutral
+    outcome: Optional[Outcome] = None
+    stakeholder_id: Optional[int] = None
+
+
+class InteractionCreate(InteractionFields):
+    deal_id: int
     occurred_at: Optional[UtcTimestamp] = None
 
 
