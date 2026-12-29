@@ -12,6 +12,7 @@ from ..models.schemas import (
     DealDetail,
     DealListItem,
     DealUpdate,
+    RecordId,
     StakeholderRead,
 )
 
@@ -38,13 +39,27 @@ def create_deal(payload: DealCreate, db: Session = Depends(get_db)):
     customer = (
         db.query(Customer).filter(Customer.name == payload.customer_name).first()
     )
+    industry = (payload.customer_industry or "").strip() or None
     if not customer:
         customer = Customer(
             name=payload.customer_name,
-            industry=payload.customer_industry,
+            industry=industry,
         )
         db.add(customer)
         db.flush()
+    elif industry:
+        if not (customer.industry or "").strip():
+            # Fill a blank only if another request has not already filled it.
+            db.query(Customer).filter(
+                Customer.id == customer.id, Customer.industry == customer.industry
+            ).update({Customer.industry: industry}, synchronize_session=False)
+            db.refresh(customer)
+        if (customer.industry or "").strip().casefold() != industry.casefold():
+            raise HTTPException(
+                status_code=409,
+                detail="This customer has a different industry. Check the customer name "
+                       "or leave the industry blank to keep the existing one.",
+            )
 
     deal = Deal(
         customer_id=customer.id,
@@ -74,7 +89,7 @@ def create_deal(payload: DealCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/deal/{deal_id}", response_model=DealDetail)
-def get_deal(deal_id: int, db: Session = Depends(get_db)):
+def get_deal(deal_id: RecordId, db: Session = Depends(get_db)):
     deal = db.query(Deal).filter(Deal.id == deal_id).first()
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
@@ -94,7 +109,7 @@ def get_deal(deal_id: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/deal/{deal_id}", response_model=DealDetail)
-def update_deal(deal_id: int, payload: DealUpdate, db: Session = Depends(get_db)):
+def update_deal(deal_id: RecordId, payload: DealUpdate, db: Session = Depends(get_db)):
     deal = db.query(Deal).filter(Deal.id == deal_id).first()
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")

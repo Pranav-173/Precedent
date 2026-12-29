@@ -1,5 +1,6 @@
 import { RISK_COLORS, STAGE_COLORS } from "../constants";
 import { Link } from "react-router-dom";
+import { formatMoney } from "../utils/deals";
 
 export default function DealCard({ deal }) {
   const riskCls = RISK_COLORS[deal.risk_level] || "bg-gray-100 text-gray-700";
@@ -25,8 +26,8 @@ export default function DealCard({ deal }) {
       </div>
 
       <div className="mt-4 flex items-center justify-between">
-        <span className="text-xl font-bold text-gray-900">
-          ${(deal.value / 1_000_000).toFixed(1)}M
+        <span className="text-xl font-bold text-gray-900 break-all">
+          {formatMoney(deal.value)}
         </span>
         <div className="flex items-center gap-2">
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${riskCls}`}>

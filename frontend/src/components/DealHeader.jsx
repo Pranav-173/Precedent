@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { formatMoney } from "../utils/deals";
 import { STAGES, RISK_COLORS, STAGE_COLORS } from "../constants";
 
 export default function DealHeader({ deal, onUpdated }) {
@@ -45,7 +46,7 @@ export default function DealHeader({ deal, onUpdated }) {
           </p>
           <h1 className="mt-1 text-2xl font-bold text-gray-900">{deal.title}</h1>
           <p className="mt-1 text-2xl font-semibold text-indigo-700">
-            ${(deal.value / 1_000_000).toFixed(2)}M
+            {formatMoney(deal.value)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

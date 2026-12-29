@@ -76,7 +76,19 @@ The optional [Hindsight integration](memory/hindsight_client.py) can send intera
 
 For analysis, send interactions newest first as returned by the timeline. If every interaction has an `occurred_at` timestamp, the API orders them by time and treats timestamps without an offset as UTC. Only the latest outcome can trigger a failed-strategy follow-up. Won deals get onboarding guidance and lost deals get a retrospective. Both retain their risk history.
 
-Deal values must be finite and nonnegative. Once an interaction is saved, **Retry refresh** only reloads the deal and its timeline. It never submits the interaction again.
+Interaction times are converted to UTC before storage and returned in UTC. Existing SQLite rows without offsets are read as UTC. Any offsets lost on older writes cannot be recovered from those rows alone.
+
+When interactions have the same timestamp, both the timeline and analysis use the higher interaction ID first. The deal page applies only the latest requested brief. Cards and detail pages show dollar amounts with up to two decimal places.
+
+Creating a deal can fill in a missing customer industry. A different industry on an existing profile returns HTTP 409 before the deal is created. Leave the field blank to reuse the existing industry.
+
+Agent analysis and intelligence briefs use the same stage and risk labels as deals. Use the exact stage name (for example, `Closed Won` or `Closed Lost`) and `LOW`, `MEDIUM` or `HIGH` for risk. Invalid labels and overflowing deal values return HTTP 422.
+
+Deal IDs and stakeholder IDs used for stored interactions must be positive integers up to 9223372036854775807. Invalid IDs, including JSON booleans and out-of-range values, return HTTP 422.
+
+Stored interactions and direct analysis accept the same labels. Use `call`, `meeting`, `email` or `note` for type, `positive`, `neutral` or `negative` for sentiment, and `worked`, `failed` or `neutral` for an optional outcome.
+
+Deal values must be finite and nonnegative. The form accepts cents. JSON booleans are rejected for deal amounts and scores. Clearing the optional score uses the default of 50. A score of 0 is preserved. Edits made while a deal is saving stay in the form. Once an interaction is saved, **Retry refresh** only reloads the deal and its timeline. It never submits the interaction again.
 
 Each sample event lists the stages where it applies. For example, a funding announcement helps with prospecting, while budget delays matter in negotiation. The same filter applies to event searches, deal briefs and analysis. Stage names ignore case and extra spaces. Omit `stage` to include all stages. An unknown stage returns no events.
 

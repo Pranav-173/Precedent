@@ -7,14 +7,10 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models.db_models import Deal, Interaction, Stakeholder
-from ..models.schemas import InteractionCreate, InteractionRead
+from ..models.schemas import InteractionCreate, InteractionRead, RecordId
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["interactions"])
-
-VALID_TYPES = {"call", "meeting", "email", "note"}
-VALID_SENTIMENTS = {"positive", "neutral", "negative"}
-VALID_OUTCOMES = {"worked", "failed", "neutral"}
 
 
 @router.post("/interaction", response_model=InteractionRead, status_code=201)
@@ -23,13 +19,6 @@ def create_interaction(payload: InteractionCreate, db: Session = Depends(get_db)
     deal = db.query(Deal).filter(Deal.id == payload.deal_id).first()
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
-
-    if payload.type not in VALID_TYPES:
-        raise HTTPException(status_code=422, detail=f"type must be one of {VALID_TYPES}")
-    if payload.sentiment not in VALID_SENTIMENTS:
-        raise HTTPException(status_code=422, detail=f"sentiment must be one of {VALID_SENTIMENTS}")
-    if payload.outcome is not None and payload.outcome not in VALID_OUTCOMES:
-        raise HTTPException(status_code=422, detail=f"outcome must be one of {VALID_OUTCOMES}")
 
     if payload.stakeholder_id is not None:
         sh = db.query(Stakeholder).filter(
@@ -81,7 +70,7 @@ def create_interaction(payload: InteractionCreate, db: Session = Depends(get_db)
 
 
 @router.get("/timeline/{deal_id}", response_model=List[InteractionRead])
-def get_timeline(deal_id: int, db: Session = Depends(get_db)):
+def get_timeline(deal_id: RecordId, db: Session = Depends(get_db)):
     deal = db.query(Deal).filter(Deal.id == deal_id).first()
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
@@ -89,7 +78,7 @@ def get_timeline(deal_id: int, db: Session = Depends(get_db)):
     interactions = (
         db.query(Interaction)
         .filter(Interaction.deal_id == deal_id)
-        .order_by(Interaction.occurred_at.desc())
+        .order_by(Interaction.occurred_at.desc(), Interaction.id.desc())
         .all()
     )
     return interactions

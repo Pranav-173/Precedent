@@ -2,6 +2,8 @@
 Tests for Phase 1 Deal Management API.
 Run from repo root: pytest tests/test_deals.py -v
 """
+from datetime import datetime, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -65,6 +67,71 @@ def test_health(client):
 
 # ── Deal CRUD ──────────────────────────────────────────────────────────────────
 
+@pytest.mark.parametrize("number", ["1e309", "-1e309", "NaN", "Infinity"])
+def test_nonfinite_numbers_return_serializable_validation_errors(client, number):
+    # Use raw JSON so the HTTP client does not round or reject the input first.
+    for path, field, prefix in [
+        ("/deal", "value", '{"customer_name":"Acme","title":"Pilot","value":'),
+        ("/agents/analyze", "deal_value",
+         '{"customer_name":"Acme","deal_title":"Pilot","deal_id":1,"deal_value":'),
+    ]:
+        response = client.post(path, content=prefix + number + "}",
+                               headers={"Content-Type": "application/json"})
+        assert response.status_code == 422
+        error = response.json()["detail"][0]
+        assert error["loc"] == ["body", field]
+        assert error["type"] == "finite_number"
+    assert client.get("/deals").json() == []
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_boolean_deal_amounts_and_scores_are_rejected(client, flag):
+    fields = {"customer_name": "Acme", "title": "Renewal"}
+    for field in ("value", "deal_score"):
+        response = client.post("/deal", json={**fields, field: flag})
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"][-1] == field
+    assert client.get("/deals").json() == []
+    deal = client.post("/deal", json=dict(fields, value=1500.50, deal_score=0)).json()
+    assert deal["value"] == 1500.50
+    assert client.patch(f"/deal/{deal['id']}", json={"deal_score": flag}).status_code == 422
+    assert client.get(f"/deal/{deal['id']}").json()["deal_score"] == 0
+    analysis = {"deal_id": deal["id"], "deal_title": "Renewal", "customer_name": "Acme"}
+    assert client.post("/agents/analyze", json=dict(analysis, deal_value=flag)).status_code == 422
+
+
+@pytest.mark.parametrize("field, invalid", [
+    ("type", "misspelled"), ("sentiment", "Negative"), ("outcome", "failed "),
+])
+def test_interaction_and_analysis_share_label_validation(client, field, invalid):
+    deal_id = create_sample_deal(client).json()["id"]
+    item = {"type": "call", "sentiment": "negative", "outcome": "failed",
+            "summary": "No go", "strategy": "Trial"}
+    analysis = {"deal_id": deal_id, "deal_title": "Pilot", "customer_name": "Acme",
+                "deal_stage": "Discovery"}
+    bad = {**item, field: invalid}
+    stored = client.post("/interaction", json=dict(bad, deal_id=deal_id))
+    direct = client.post("/agents/analyze", json=dict(analysis, interactions=[dict(bad, id=1)]))
+    for response in (stored, direct):
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"][-1] == field
+    assert client.get(f"/timeline/{deal_id}").json() == []
+
+
+def test_canonical_labels_still_trigger_risk_and_strategy_advice(client):
+    item = {"id": 1, "type": "call", "sentiment": "negative", "outcome": "failed",
+            "summary": "No go", "strategy": "Trial"}
+    response = client.post("/agents/analyze", json={
+        "deal_id": 1, "deal_title": "Pilot", "customer_name": "Acme",
+        "deal_stage": "Discovery", "interactions": [item],
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert any("negative interaction" in risk for risk in result["all_risks"])
+    assert any("failed strategy" in rec["action"] for agent in result["agent_results"]
+               for rec in agent["recommendations"])
+
+
 def test_create_deal(client):
     resp = create_sample_deal(client)
     assert resp.status_code == 201
@@ -75,6 +142,22 @@ def test_create_deal(client):
     assert data["deal_score"] == 60
     assert data["risk_level"] == "LOW"
     assert data["interaction_count"] == 0
+
+
+def test_deal_fills_an_empty_industry_and_reports_a_conflict(client):
+    payload = {"customer_name": "Acme", "title": "Pilot", "customer_industry": "  "}
+    first = client.post("/deal", json=payload).json()
+    response = client.post("/deal", json={**payload, "title": "Renewal",
+                                          "customer_industry": " Healthcare "})
+    assert response.status_code == 201
+    assert response.json()["customer"]["id"] == first["customer"]["id"]
+    assert response.json()["customer"]["industry"] == "Healthcare"
+    assert client.post("/deal", json={**payload, "customer_industry": "healthcare"}).status_code == 201
+    conflict = client.post("/deal", json={**payload, "customer_industry": "Finance"})
+    assert conflict.status_code == 409
+    assert "industry" in conflict.json()["detail"]
+    assert len(client.get("/deals").json()) == 3
+    assert client.get(f"/deal/{first['id']}").json()["customer"]["industry"] == "Healthcare"
 
 
 def test_create_deal_reuses_existing_customer(client):
@@ -201,6 +284,34 @@ def test_patch_deal_not_found(client):
 
 # ── Interaction ────────────────────────────────────────────────────────────────
 
+@pytest.mark.parametrize("invalid", [True, False, 0, -1, 2**63, "9223372036854775808"])
+def test_invalid_identifiers_cannot_target_a_real_deal(client, invalid):
+    deal_id = create_sample_deal(client).json()["id"]
+    event = {"type": "call", "summary": "Discuss renewal"}
+    assert client.post("/interaction", json=dict(event, deal_id=invalid)).status_code == 422
+    assert client.post("/interaction", json=dict(
+        event, deal_id=deal_id, stakeholder_id=invalid,
+    )).status_code == 422
+    assert client.get(f"/timeline/{deal_id}").json() == []
+    analysis = {"deal_id": invalid, "deal_title": "Renewal", "customer_name": "Acme"}
+    assert client.post("/agents/analyze", json=analysis).status_code == 422
+
+
+@pytest.mark.parametrize("invalid", [0, -1, 2**63])
+def test_invalid_deal_paths_fail_validation(client, invalid):
+    for path in ("deal", "timeline", "intelligence/brief"):
+        assert client.get(f"/{path}/{invalid}").status_code == 422
+    assert client.patch(f"/deal/{invalid}", json={"deal_score": 30}).status_code == 422
+
+
+def test_largest_database_key_is_valid_but_missing(client):
+    maximum = 2**63 - 1
+    assert client.get(f"/deal/{maximum}").status_code == 404
+    assert client.get(f"/timeline/{maximum}").status_code == 404
+    event = {"type": "call", "summary": "Discuss renewal", "deal_id": maximum}
+    assert client.post("/interaction", json=event).status_code == 404
+
+
 def test_create_interaction(client):
     deal_id = create_sample_deal(client).json()["id"]
     resp = client.post("/interaction", json={
@@ -278,6 +389,55 @@ def test_timeline_returns_newest_first(client):
     # newest first (by occurred_at)
     dates = [item["occurred_at"] for item in items]
     assert dates == sorted(dates, reverse=True)
+
+
+def test_equal_instants_use_most_recently_recorded_outcome(client):
+    deal_id = create_sample_deal(client).json()["id"]
+    for when, outcome in [("2026-01-01T05:30:00+05:30", "failed"),
+                          ("2026-01-01T00:00:00Z", "worked")]:
+        response = client.post("/interaction", json={
+            "deal_id": deal_id, "summary": outcome, "type": "call",
+            "strategy": "Trial", "outcome": outcome, "occurred_at": when,
+        })
+        assert response.status_code == 201
+    timeline = client.get(f"/timeline/{deal_id}").json()
+    assert [item["outcome"] for item in timeline] == ["worked", "failed"]
+    for entries in (timeline, timeline[::-1]):
+        result = client.post("/agents/analyze", json={
+            "deal_id": deal_id, "deal_title": "Pilot", "customer_name": "Acme",
+            "interactions": entries,
+        })
+        assert result.status_code == 200
+        assert not any("failed strategy" in rec["action"].lower()
+                       for rec in result.json()["merged_recommendations"])
+
+
+def test_timeline_preserves_instants_for_analysis(client):
+    deal_id = create_sample_deal(client).json()["id"]
+    for summary, when, hour, outcome in [
+        ("First", "2026-12-01T10:30:00+05:30", 5, "failed"),
+        ("Latest", "2026-12-01T02:00:00-04:00", 6, "worked"),
+        ("Oldest", "2026-12-01T04:00:00", 4, "neutral"),
+    ]:
+        response = client.post("/interaction", json={
+            "deal_id": deal_id, "summary": summary, "type": "call",
+            "strategy": "New pricing", "outcome": outcome, "occurred_at": when,
+        })
+        assert response.status_code == 201
+        timestamp = response.json()["occurred_at"]
+        assert datetime.fromisoformat(timestamp.replace("Z", "+00:00")) == datetime(
+            2026, 12, 1, hour, tzinfo=timezone.utc
+        )
+
+    timeline = client.get(f"/timeline/{deal_id}").json()
+    assert [entry["summary"] for entry in timeline] == ["Latest", "First", "Oldest"]
+    analysis = client.post("/agents/analyze", json={
+        "deal_id": deal_id, "customer_name": "Acme Corp",
+        "deal_title": "Acme Enterprise Deal", "interactions": timeline,
+    })
+    assert analysis.status_code == 200
+    actions = analysis.json()["merged_recommendations"]
+    assert all("failed strategy" not in rec["action"].lower() for rec in actions)
 
 
 def test_timeline_deal_not_found(client):

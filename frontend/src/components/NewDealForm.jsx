@@ -2,24 +2,29 @@ import { useState } from "react";
 import { api } from "../api";
 import { STAGES } from "../constants";
 
+const EMPTY_FORM = {
+  customer_name: "",
+  customer_industry: "",
+  title: "",
+  value: "",
+  stage: "Prospecting",
+  deal_score: 50,
+  risk_level: "MEDIUM",
+};
+
 export default function NewDealForm({ onCreated }) {
-  const [form, setForm] = useState({
-    customer_name: "",
-    customer_industry: "",
-    title: "",
-    value: "",
-    stage: "Prospecting",
-    deal_score: 50,
-    risk_level: "MEDIUM",
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const handle = (e) =>
-    setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+  const handle = (e) => {
+    const { name, value } = e.target;
+    setForm((current) => ({ ...current, [name]: value }));
+  };
 
   const submit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     const customerName = form.customer_name.trim();
     const title = form.title.trim();
     if (!customerName || !title) {
@@ -34,17 +39,10 @@ export default function NewDealForm({ onCreated }) {
         customer_name: customerName,
         title,
         value: parseFloat(form.value) || 0,
-        deal_score: parseInt(form.deal_score, 10),
+        deal_score: form.deal_score === "" ? undefined : Number(form.deal_score),
       });
-      setForm({
-        customer_name: "",
-        customer_industry: "",
-        title: "",
-        value: "",
-        stage: "Prospecting",
-        deal_score: 50,
-        risk_level: "MEDIUM",
-      });
+      // Only clear the exact draft submitted by this request.
+      setForm((current) => (current === form ? EMPTY_FORM : current));
       onCreated(deal);
     } catch (err) {
       setError(err.message);
@@ -89,7 +87,7 @@ export default function NewDealForm({ onCreated }) {
           name="value"
           type="number"
           min="0"
-          step="1000"
+          step="0.01"
           placeholder="Value ($)"
           value={form.value}
           onChange={handle}
