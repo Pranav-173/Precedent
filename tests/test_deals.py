@@ -284,6 +284,34 @@ def test_patch_deal_not_found(client):
 
 # ── Interaction ────────────────────────────────────────────────────────────────
 
+@pytest.mark.parametrize("invalid", [True, False, 0, -1, 2**63, "9223372036854775808"])
+def test_invalid_identifiers_cannot_target_a_real_deal(client, invalid):
+    deal_id = create_sample_deal(client).json()["id"]
+    event = {"type": "call", "summary": "Discuss renewal"}
+    assert client.post("/interaction", json=dict(event, deal_id=invalid)).status_code == 422
+    assert client.post("/interaction", json=dict(
+        event, deal_id=deal_id, stakeholder_id=invalid,
+    )).status_code == 422
+    assert client.get(f"/timeline/{deal_id}").json() == []
+    analysis = {"deal_id": invalid, "deal_title": "Renewal", "customer_name": "Acme"}
+    assert client.post("/agents/analyze", json=analysis).status_code == 422
+
+
+@pytest.mark.parametrize("invalid", [0, -1, 2**63])
+def test_invalid_deal_paths_fail_validation(client, invalid):
+    for path in ("deal", "timeline", "intelligence/brief"):
+        assert client.get(f"/{path}/{invalid}").status_code == 422
+    assert client.patch(f"/deal/{invalid}", json={"deal_score": 30}).status_code == 422
+
+
+def test_largest_database_key_is_valid_but_missing(client):
+    maximum = 2**63 - 1
+    assert client.get(f"/deal/{maximum}").status_code == 404
+    assert client.get(f"/timeline/{maximum}").status_code == 404
+    event = {"type": "call", "summary": "Discuss renewal", "deal_id": maximum}
+    assert client.post("/interaction", json=event).status_code == 404
+
+
 def test_create_interaction(client):
     deal_id = create_sample_deal(client).json()["id"]
     resp = client.post("/interaction", json={

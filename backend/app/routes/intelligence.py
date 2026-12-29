@@ -16,7 +16,7 @@ from ..intelligence.competitor_service import competitor_service, CompetitorProf
 from ..intelligence.market_events_service import market_events_service, MarketEvent
 from ..intelligence.deal_intelligence import deal_intelligence_aggregator
 from ..models.db_models import RiskLevel, Stage
-from ..models.schemas import RequiredText
+from ..models.schemas import RecordId, RequiredText
 
 router = APIRouter(prefix="/intelligence", tags=["intelligence"])
 
@@ -200,7 +200,7 @@ def get_market_events(
     summary="Build intelligence brief for a deal",
 )
 def get_deal_intelligence_brief(
-    deal_id: int,
+    deal_id: RecordId,
     deal_title: RequiredText,
     customer_name: RequiredText,
     deal_stage: Stage = Query(...),
